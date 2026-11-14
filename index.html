@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daily Rhythm — Habit & Task Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background:
+        radial-gradient(ellipse at top left, rgba(196, 181, 253, .18), transparent 35%),
+        #f8fafc;
+    }
+    input, select, button { font: inherit; }
+    .habit-check, .task-check { accent-color: #7c3aed; }
+  </style>
+</head>
+<body class="min-h-screen text-slate-800">
+  <main class="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-12">
+    <header class="mb-9 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <p class="mb-2 text-sm font-semibold uppercase tracking-[.2em] text-violet-600">Your personal dashboard</p>
+        <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">Daily Rhythm</h1>
+        <p class="mt-2 text-slate-500">Small steps, steady progress.</p>
+      </div>
+      <div class="rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-sm">
+        <p class="text-xs font-medium uppercase tracking-wide text-slate-400">Today</p>
+        <p id="today-label" class="mt-1 font-semibold"></p>
+      </div>
+    </header>
+
+    <div id="notice" class="mb-6 hidden rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status"></div>
+
+    <section class="mb-10 grid gap-4 sm:grid-cols-3" aria-label="Daily progress">
+      <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <p class="text-sm text-slate-500">Habits completed today</p>
+        <p id="habit-progress" class="mt-2 text-3xl font-bold">0/0</p>
+      </article>
+      <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <p class="text-sm text-slate-500">Open tasks</p>
+        <p id="task-progress" class="mt-2 text-3xl font-bold">0</p>
+      </article>
+      <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <p class="text-sm text-slate-500">Habits in progress</p>
+        <p id="streak-progress" class="mt-2 text-3xl font-bold">0</p>
+      </article>
+    </section>
+
+    <section class="mb-12" aria-labelledby="habits-heading">
+      <div class="mb-5">
+        <h2 id="habits-heading" class="text-2xl font-bold">Daily habits</h2>
+        <p class="mt-1 text-sm text-slate-500">Check in each day to build your streak.</p>
+      </div>
+
+      <form id="habit-form" class="mb-6 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[1fr_190px_auto]">
+        <label class="sr-only" for="habit-name">Habit name</label>
+        <input id="habit-name" required maxlength="80" placeholder="Add a habit, e.g. Take a walk"
+          class="min-w-0 rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
+        <label class="sr-only" for="habit-category">Habit category</label>
+        <select id="habit-category" class="rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
+          <option>Health</option>
+          <option>Productivity</option>
+          <option>Success</option>
+        </select>
+        <button class="rounded-xl bg-violet-600 px-5 py-3 font-semibold text-white transition hover:bg-violet-700">Add habit</button>
+      </form>
+
+      <div id="habit-groups" class="grid gap-5 lg:grid-cols-3"></div>
+    </section>
+
+    <section aria-labelledby="tasks-heading">
+      <div class="mb-5">
+        <h2 id="tasks-heading" class="text-2xl font-bold">One-time tasks</h2>
+        <p class="mt-1 text-sm text-slate-500">Keep track of what needs to get done.</p>
+      </div>
+
+      <form id="task-form" class="mb-6 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[1fr_150px_190px_auto]">
+        <label class="sr-only" for="task-name">Task name</label>
+        <input id="task-name" required maxlength="120" placeholder="Add a task"
+          class="min-w-0 rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
+        <label class="sr-only" for="task-priority">Task priority</label>
+        <select id="task-priority" class="rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
+          <option value="Low">Low priority</option>
+          <option value="Medium" selected>Medium</option>
+          <option value="High">High priority</option>
+        </select>
+        <label class="sr-only" for="task-category">Task category</label>
+        <select id="task-category" class="rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
+          <option>Health</option>
+          <option>Productivity</option>
+          <option>Success</option>
+        </select>
+        <button class="rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white transition hover:bg-slate-700">Add task</button>
+      </form>
+
+      <div id="task-list" class="space-y-3"></div>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "daily-rhythm-data";
+    const categories = ["Health", "Productivity", "Success"];
+    const categoryStyles = {
+      Health: "border-emerald-200 bg-emerald-50 text-emerald-700",
+      Productivity: "border-blue-200 bg-blue-50 text-blue-700",
+      Success: "border-amber-200 bg-amber-50 text-amber-700"
+    };
+
+    const notice = document.getElementById("notice");
+
+    function showNotice(message) {
+      notice.textContent = message;
+      notice.classList.remove("hidden");
+    }
+
+    function getSavedState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (!saved) return { habits: [], tasks: [] };
+
+        const parsed = JSON.parse(saved);
+        if (!Array.isArray(parsed.habits) || !Array.isArray(parsed.tasks)) {
+          throw new Error("Saved data has an unexpected format.");
+        }
+        return parsed;
+      } catch (error) {
+        console.error("Could not read saved tracker data:", error);
+        showNotice("Saved data could not be read. The tracker will start with an empty list.");
+        return { habits: [], tasks: [] };
+      }
+    }
+
+    let state = getSavedState();
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        notice.classList.add("hidden");
+      } catch (error) {
+        console.error("Could not save tracker data:", error);
+        showNotice("Changes are visible now, but could not be saved in this browser.");
+      }
+    }
+
+    function makeId() {
+      return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    }
+
+    function dateKey(date = new Date()) {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      const day = String(date.getDate()).padStart(2, "0");
+      return `${year}-${month}-${day}`;
+    }
+
+    function yesterdayKey() {
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      return dateKey(yesterday);
+    }
+
+    function makeElement(tag, className, text) {
+      const element = document.createElement(tag);
+      if (className) element.className = className;
+      if (text !== undefined) element.textContent = text;
+      return element;
+    }
+
+    function renderHabits() {
+      const container = document.getElementById("habit-groups");
+      container.replaceChildren();
+
+      for (const category of categories) {
+        const groupHabits = state.habits.filter(habit => habit.category === category);
+        const card = makeElement("section", "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm");
+        card.setAttribute("aria-label", `${category} habits`);
+
+        const heading = makeElement("div", "mb-4 flex items-center justify-between");
+        heading.append(
+          makeElement("h3", "text-lg font-bold", category),
+          makeElement("span", `rounded-full border px-2.5 py-1 text-xs font-semibold ${categoryStyles[category]}`, String(groupHabits.length))
+        );
+        card.append(heading);
+
+        if (groupHabits.length === 0) {
+          card.append(makeElement("p", "py-4 text-sm text-slate-400", "No habits here yet."));
+        }
+
+        for (const habit of groupHabits) {
+          const row = makeElement("div", "flex items-start gap-3 border-t border-slate-100 py-4");
+          const checkbox = makeElement("input", "habit-check mt-1 h-4 w-4 cursor-pointer");
+          checkbox.type = "checkbox";
+          checkbox.checked = habit.lastCompletedDate === dateKey();
+          checkbox.setAttribute("aria-label", `Mark ${habit.name} complete today`);
+          checkbox.addEventListener("change", () => toggleHabit(habit.id));
+
+          const details = makeElement("div", "min-w-0 flex-1");
+          details.append(
+            makeElement("p", `font-medium ${checkbox.checked ? "text-slate-400 line-through" : "text-slate-800"}`, habit.name),
+            makeElement("p", "mt-1 text-xs text-slate-500", `🔥 ${habit.streak || 0} day${habit.streak === 1 ? "" : "s"} streak`)
+          );
+
+          const remove = makeElement("button", "px-2 text-sm text-slate-400 hover:text-rose-600");
+          remove.type = "button";
+          remove.textContent = "Remove";
+          remove.setAttribute("aria-label", `Remove habit ${habit.name}`);
+          remove.addEventListener("click", () => {
+            state.habits = state.habits.filter(item => item.id !== habit.id);
+            saveState();
+            render();
+          });
+
+          row.append(checkbox, details, remove);
+          card.append(row);
+        }
+        container.append(card);
+      }
+    }
+
+    function toggleHabit(id) {
+      const habit = state.habits.find(item => item.id === id);
+      if (!habit) return;
+
+      const today = dateKey();
+      if (habit.lastCompletedDate === today) {
+        habit.lastCompletedDate = null;
+        habit.streak = Math.max(0, (habit.streak || 0) - 1);
+      } else {
+        habit.streak = habit.lastCompletedDate === yesterdayKey() ? (habit.streak || 0) + 1 : 1;
+        habit.lastCompletedDate = today;
+      }
+      saveState();
+      render();
+    }
+
+    function renderTasks() {
+      const container = document.getElementById("task-list");
+      container.replaceChildren();
+
+      if (state.tasks.length === 0) {
+        container.append(makeElement("p", "rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-400", "No tasks yet. Add one above to get started."));
+        return;
+      }
+
+      const priorityOrder = { High: 0, Medium: 1, Low: 2 };
+      const tasks = [...state.tasks].sort((a, b) =>
+        Number(a.completed) - Number(b.completed) ||
+        (priorityOrder[a.priority] ?? 3) - (priorityOrder[b.priority] ?? 3)
+      );
+
+      for (const task of tasks) {
+        const row = makeElement("article", "flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm");
+        const checkbox = makeElement("input", "task-check h-4 w-4 cursor-pointer");
+        checkbox.type = "checkbox";
+        checkbox.checked = Boolean(task.completed);
+        checkbox.setAttribute("aria-label", `Mark ${task.name} ${task.completed ? "incomplete" : "complete"}`);
+        checkbox.addEventListener("change", () => {
+          task.completed = checkbox.checked;
+          saveState();
+          render();
+        });
+
+        const details = makeElement("div", "min-w-0 flex-1");
+        details.append(
+          makeElement("p", `font-medium ${task.completed ? "text-slate-400 line-through" : "text-slate-800"}`, task.name),
+          makeElement("p", "mt-1 text-xs text-slate-500", task.category)
+        );
+
+        const badgeStyles = {
+          High: "bg-rose-50 text-rose-700",
+          Medium: "bg-amber-50 text-amber-700",
+          Low: "bg-slate-100 text-slate-600"
+        };
+        details.append(makeElement(
+          "span",
+          `mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${badgeStyles[task.priority] || badgeStyles.Medium}`,
+          `${task.priority || "Medium"} priority`
+        ));
+
+        const remove = makeElement("button", "px-2 text-sm text-slate-400 hover:text-rose-600");
+        remove.type = "button";
+        remove.textContent = "Delete";
+        remove.setAttribute("aria-label", `Delete task ${task.name}`);
+        remove.addEventListener("click", () => {
+          state.tasks = state.tasks.filter(item => item.id !== task.id);
+          saveState();
+          render();
+        });
+
+        row.append(checkbox, details, remove);
+        container.append(row);
+      }
+    }
+
+    function renderProgress() {
+      const completedToday = state.habits.filter(habit => habit.lastCompletedDate === dateKey()).length;
+      const activeStreaks = state.habits.filter(habit => (habit.streak || 0) > 0).length;
+      const openTasks = state.tasks.filter(task => !task.completed).length;
+      document.getElementById("habit-progress").textContent = `${completedToday}/${state.habits.length}`;
+      document.getElementById("task-progress").textContent = String(openTasks);
+      document.getElementById("streak-progress").textContent = String(activeStreaks);
+    }
+
+    function render() {
+      renderHabits();
+      renderTasks();
+      renderProgress();
+    }
+
+    document.getElementById("today-label").textContent =
+      new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date());
+
+    document.getElementById("habit-form").addEventListener("submit", event => {
+      event.preventDefault();
+      const input = document.getElementById("habit-name");
+      const name = input.value.trim();
+      if (!name) return;
+
+      state.habits.push({
+        id: makeId(),
+        name,
+        category: document.getElementById("habit-category").value,
+        streak: 0,
+        lastCompletedDate: null
+      });
+      input.value = "";
+      saveState();
+      render();
+      input.focus();
+    });
+
+    document.getElementById("task-form").addEventListener("submit", event => {
+      event.preventDefault();
+      const input = document.getElementById("task-name");
+      const name = input.value.trim();
+      if (!name) return;
+
+      state.tasks.push({
+        id: makeId(),
+        name,
+        priority: document.getElementById("task-priority").value,
+        category: document.getElementById("task-category").value,
+        completed: false
+      });
+      input.value = "";
+      saveState();
+      render();
+      input.focus();
+    });
+
+    render();
+  </script>
+</body>
+</html>
