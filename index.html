@@ -13,6 +13,61 @@
     }
     input, select, button { font: inherit; }
     .habit-check, .task-check { accent-color: #7c3aed; }
+    .viking-dancer {
+      transform-box: fill-box;
+      transform-origin: center bottom;
+    }
+    .viking-left-arm, .viking-right-arm {
+      transform-box: fill-box;
+    }
+    .viking-left-arm {
+      transform-origin: 75% 100%;
+    }
+    .viking-right-arm {
+      transform-origin: 25% 100%;
+    }
+    .viking-left-bicep, .viking-right-bicep {
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .viking-card.celebrating .viking-dancer {
+      animation: viking-dance 450ms ease-in-out 4 alternate;
+    }
+    .viking-card.celebrating .viking-left-arm {
+      animation: viking-flex-left 450ms ease-in-out 4 alternate;
+    }
+    .viking-card.celebrating .viking-right-arm {
+      animation: viking-flex-right 450ms ease-in-out 4 alternate;
+    }
+    .viking-card.celebrating .viking-left-bicep,
+    .viking-card.celebrating .viking-right-bicep {
+      animation: viking-bicep-pump 450ms ease-in-out 4 alternate;
+    }
+    @keyframes viking-dance {
+      from { transform: translateY(0) rotate(-5deg); }
+      to { transform: translateY(-9px) rotate(5deg); }
+    }
+    @keyframes viking-flex-left {
+      from { transform: rotate(-5deg); }
+      to { transform: rotate(12deg) scale(1.08); }
+    }
+    @keyframes viking-flex-right {
+      from { transform: rotate(5deg); }
+      to { transform: rotate(-12deg) scale(1.08); }
+    }
+    @keyframes viking-bicep-pump {
+      from { transform: scale(1); }
+      to { transform: scale(1.35, 1.2); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .viking-card.celebrating .viking-dancer,
+      .viking-card.celebrating .viking-left-arm,
+      .viking-card.celebrating .viking-right-arm,
+      .viking-card.celebrating .viking-left-bicep,
+      .viking-card.celebrating .viking-right-bicep {
+        animation: none;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen text-slate-800">
@@ -44,6 +99,47 @@
         <p class="text-sm text-slate-500">Habits in progress</p>
         <p id="streak-progress" class="mt-2 text-3xl font-bold">0</p>
       </article>
+    </section>
+
+    <section id="viking-card" class="viking-card mb-10 flex items-center justify-between gap-4 overflow-hidden rounded-2xl border border-violet-200 bg-gradient-to-r from-violet-50 to-amber-50 px-5 py-4 shadow-sm sm:px-7" aria-label="Streak celebration">
+      <div>
+        <p class="text-sm font-semibold uppercase tracking-wide text-violet-700">Streak champion</p>
+        <p id="viking-message" class="mt-1 text-slate-700" aria-live="polite">Keep a daily streak going and your Viking will celebrate tomorrow's check-in.</p>
+      </div>
+      <svg class="h-28 w-28 shrink-0 sm:h-36 sm:w-36" viewBox="0 0 220 220" aria-hidden="true">
+        <ellipse cx="110" cy="202" rx="54" ry="8" fill="#ddd6fe"/>
+        <g class="viking-dancer">
+          <path d="M85 130 74 188h22l14-42 14 42h22l-11-58z" fill="#334155"/>
+          <path d="m75 181-7 12c-1 3 1 6 4 6h28l-3-18zm68 0 7 12c1 3-1 6-4 6h-28l3-18z" fill="#7c2d12"/>
+          <path d="M82 89c-13 0-22 8-27 21l-12 20 15 10 18-21 7 36c14 9 44 9 58 0l7-36 18 21 15-10-12-20c-5-13-14-21-27-21z" fill="#b45309"/>
+          <path d="M83 94c-11 0-17 5-22 16l-12 20 10 6 17-21 10-17zm54 0c11 0 17 5 22 16l12 20-10 6-17-21-10-17z" fill="#f2b880"/>
+          <g class="viking-left-arm">
+            <path d="M59 108 49 91l-3-23 13-3 8 21 19 14-9 13z" fill="#f2b880"/>
+            <ellipse class="viking-left-bicep" cx="68" cy="99" rx="13" ry="9" fill="#e8a36e"/>
+            <path d="M62 96c3-3 7-4 11-2" fill="none" stroke="#f8c99d" stroke-width="2" stroke-linecap="round"/>
+            <path d="M47 73c-8 3-13-1-12-8 1-7 9-11 17-8 7 3 10 10 6 15z" fill="#f2b880"/>
+          </g>
+          <g class="viking-right-arm">
+            <path d="m161 108 10-17 3-23-13-3-8 21-19 14 9 13z" fill="#f2b880"/>
+            <ellipse class="viking-right-bicep" cx="152" cy="99" rx="13" ry="9" fill="#e8a36e"/>
+            <path d="M147 94c4-2 8-1 11 2" fill="none" stroke="#f8c99d" stroke-width="2" stroke-linecap="round"/>
+            <path d="M173 73c8 3 13-1 12-8-1-7-9-11-17-8-7 3-10 10-6 15z" fill="#f2b880"/>
+          </g>
+          <path d="M82 133h56l6 19c-17 10-51 10-68 0z" fill="#78350f"/>
+          <path d="M103 136h14v11h-14z" fill="#fbbf24"/>
+          <circle cx="110" cy="69" r="32" fill="#f2b880"/>
+          <path d="M80 76c4 15 15 26 30 27 15-1 26-12 30-27l-5-6c-8 7-16 9-25 9s-17-2-25-9z" fill="#78350f"/>
+          <path d="M90 63c4-3 9-3 13-1m14 0c4-2 9-2 13 1" fill="none" stroke="#334155" stroke-width="3" stroke-linecap="round"/>
+          <ellipse cx="97" cy="69" rx="5" ry="4" fill="#fff"/>
+          <ellipse cx="123" cy="69" rx="5" ry="4" fill="#fff"/>
+          <circle cx="98" cy="69" r="2.5" fill="#1e293b"/>
+          <circle cx="124" cy="69" r="2.5" fill="#1e293b"/>
+          <path d="M104 84h12" stroke="#7c2d12" stroke-width="3" stroke-linecap="round"/>
+          <path d="M82 51c2-15 13-24 28-24s26 9 28 24l-8 8H90z" fill="#64748b" stroke="#334155" stroke-width="4"/>
+          <path d="M87 46 69 34c-3-2-7 1-5 5l11 22 12-4zm46 0 18-12c3-2 7 1 5 5l-11 22-12-4z" fill="#fbbf24" stroke="#334155" stroke-width="4" stroke-linejoin="round"/>
+          <path d="M84 56h52" stroke="#fbbf24" stroke-width="5"/>
+        </g>
+      </svg>
     </section>
 
     <section class="mb-12" aria-labelledby="habits-heading">
@@ -222,15 +318,25 @@
       if (!habit) return;
 
       const today = dateKey();
+      let continuedStreak = false;
       if (habit.lastCompletedDate === today) {
         habit.lastCompletedDate = null;
         habit.streak = Math.max(0, (habit.streak || 0) - 1);
       } else {
-        habit.streak = habit.lastCompletedDate === yesterdayKey() ? (habit.streak || 0) + 1 : 1;
+        continuedStreak = habit.lastCompletedDate === yesterdayKey();
+        habit.streak = continuedStreak ? (habit.streak || 0) + 1 : 1;
         habit.lastCompletedDate = today;
       }
       saveState();
       render();
+      if (continuedStreak) {
+        const card = document.getElementById("viking-card");
+        document.getElementById("viking-message").textContent =
+          `You continued your ${habit.streak}-day streak! Your Viking is flexing for you!`;
+        card.classList.remove("celebrating");
+        void card.offsetWidth;
+        card.classList.add("celebrating");
+      }
     }
 
     function renderTasks() {
