@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Daily Rhythm — Habit & Task Tracker</title>
+  <title>SHIFT. Small Shifts. Big Changes.</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body {
@@ -13,58 +13,158 @@
     }
     input, select, button { font: inherit; }
     .habit-check, .task-check { accent-color: #7c3aed; }
+    .viking-stage {
+      perspective: 760px;
+      perspective-origin: 50% 38%;
+    }
+    .viking-stage svg {
+      filter: drop-shadow(0 6px 5px rgba(51, 65, 85, .2));
+      transform-style: preserve-3d;
+      overflow: visible;
+    }
     .viking-dancer {
       transform-box: fill-box;
       transform-origin: center bottom;
+      transform-style: preserve-3d;
     }
+    .viking-torso,
+    .viking-head,
+    .viking-legs,
+    .viking-left-leg,
+    .viking-right-leg,
+    .viking-stage-shadow {
+      transform-box: fill-box;
+      transform-style: preserve-3d;
+    }
+    .viking-torso { transform-origin: 50% 90%; }
+    .viking-head { transform-origin: 50% 82%; }
+    .viking-legs { transform-origin: 50% 5%; }
+    .viking-left-leg { transform-origin: 72% 10%; }
+    .viking-right-leg { transform-origin: 28% 10%; }
+    .viking-stage-shadow { transform-origin: center; }
     .viking-left-arm, .viking-right-arm {
       transform-box: fill-box;
+      transform-style: preserve-3d;
+      will-change: transform;
     }
     .viking-left-arm {
-      transform-origin: 75% 100%;
+      transform-origin: 92% 85%;
     }
     .viking-right-arm {
-      transform-origin: 25% 100%;
+      transform-origin: 8% 85%;
     }
     .viking-left-bicep, .viking-right-bicep {
       transform-box: fill-box;
       transform-origin: center;
     }
     .viking-card.celebrating .viking-dancer {
-      animation: viking-dance 450ms ease-in-out 4 alternate;
+      animation: viking-dance-3d 2.8s cubic-bezier(.4, 0, .2, 1) 1 both;
+    }
+    .viking-card.celebrating .viking-torso {
+      animation: viking-torso-breathe 2.8s cubic-bezier(.4, 0, .2, 1) 1 both;
+    }
+    .viking-card.celebrating .viking-head {
+      animation: viking-head-bob 2.8s cubic-bezier(.4, 0, .2, 1) 1 both;
+    }
+    .viking-card.celebrating .viking-left-leg {
+      animation: viking-step-left 2.8s cubic-bezier(.4, 0, .2, 1) 1 both;
+    }
+    .viking-card.celebrating .viking-right-leg {
+      animation: viking-step-right 2.8s cubic-bezier(.4, 0, .2, 1) 1 both;
+    }
+    .viking-card.celebrating .viking-stage-shadow {
+      animation: viking-shadow-depth 2.8s ease-in-out 1 both;
     }
     .viking-card.celebrating .viking-left-arm {
-      animation: viking-flex-left 450ms ease-in-out 4 alternate;
+      animation: viking-flex-left 2.8s cubic-bezier(.4, 0, .2, 1) 1 both;
     }
     .viking-card.celebrating .viking-right-arm {
-      animation: viking-flex-right 450ms ease-in-out 4 alternate;
+      animation: viking-flex-right 2.8s cubic-bezier(.4, 0, .2, 1) 1 both;
     }
-    .viking-card.celebrating .viking-left-bicep,
+    .viking-card.celebrating .viking-left-bicep {
+      animation: viking-bicep-pump 2.8s ease-in-out 1 both;
+    }
     .viking-card.celebrating .viking-right-bicep {
-      animation: viking-bicep-pump 450ms ease-in-out 4 alternate;
+      animation: viking-bicep-pump 2.8s ease-in-out 1 both;
+      animation-delay: 90ms;
     }
-    @keyframes viking-dance {
-      from { transform: translateY(0) rotate(-5deg); }
-      to { transform: translateY(-9px) rotate(5deg); }
+    @keyframes viking-dance-3d {
+      0%, 100% { transform: translate3d(0, 0, 0) rotateX(0) rotateY(0) rotateZ(0) scale(1); }
+      8% { transform: translate3d(-2px, 2px, -3px) rotateX(2deg) rotateY(-5deg) rotateZ(-2deg) scale(.99); }
+      18% { transform: translate3d(-5px, -9px, 18px) rotateX(-5deg) rotateY(-14deg) rotateZ(-5deg) scale(1.025); }
+      29% { transform: translate3d(2px, 1px, 2px) rotateX(3deg) rotateY(7deg) rotateZ(3deg) scale(.995); }
+      43% { transform: translate3d(7px, -12px, 24px) rotateX(-6deg) rotateY(18deg) rotateZ(6deg) scale(1.04); }
+      55% { transform: translate3d(1px, 2px, -4px) rotateX(4deg) rotateY(-8deg) rotateZ(-3deg) scale(.99); }
+      68% { transform: translate3d(-7px, -10px, 20px) rotateX(-5deg) rotateY(-16deg) rotateZ(-6deg) scale(1.035); }
+      81% { transform: translate3d(3px, 1px, 3px) rotateX(2deg) rotateY(9deg) rotateZ(3deg) scale(.995); }
+      92% { transform: translate3d(0, -3px, 8px) rotateX(-2deg) rotateY(4deg) rotateZ(1deg) scale(1.01); }
+    }
+    @keyframes viking-torso-breathe {
+      0%, 100% { transform: translateZ(0) rotateX(0) rotateY(0) scale(1); }
+      18% { transform: translate3d(-1px, 1px, 5px) rotateX(-3deg) rotateY(-6deg) scale(1.02, .97); }
+      43% { transform: translate3d(2px, -2px, 9px) rotateX(-5deg) rotateY(8deg) scale(.98, 1.04); }
+      68% { transform: translate3d(-2px, 0, 7px) rotateX(-3deg) rotateY(-7deg) scale(1.02, .98); }
+      81% { transform: translate3d(1px, 1px, 2px) rotateX(2deg) rotateY(4deg) scale(.99, 1.01); }
+    }
+    @keyframes viking-head-bob {
+      0%, 100% { transform: translateZ(0) rotateX(0) rotateY(0) rotateZ(0); }
+      16% { transform: translate3d(-2px, -2px, 7px) rotateX(-4deg) rotateY(-9deg) rotateZ(-3deg); }
+      43% { transform: translate3d(3px, 1px, 10px) rotateX(3deg) rotateY(12deg) rotateZ(5deg); }
+      68% { transform: translate3d(-3px, -1px, 8px) rotateX(-3deg) rotateY(-11deg) rotateZ(-4deg); }
+      81% { transform: translate3d(1px, 0, 3px) rotateX(1deg) rotateY(5deg) rotateZ(2deg); }
+    }
+    @keyframes viking-step-left {
+      0%, 100% { transform: translate3d(0, 0, 0) rotateX(0) rotateZ(0); }
+      18% { transform: translate3d(-4px, -3px, 8px) rotateX(-8deg) rotateZ(7deg); }
+      43% { transform: translate3d(2px, 2px, -2px) rotateX(5deg) rotateZ(-4deg); }
+      68% { transform: translate3d(-3px, -2px, 6px) rotateX(-6deg) rotateZ(5deg); }
+    }
+    @keyframes viking-step-right {
+      0%, 100% { transform: translate3d(0, 0, 0) rotateX(0) rotateZ(0); }
+      18% { transform: translate3d(3px, 2px, -2px) rotateX(5deg) rotateZ(-5deg); }
+      43% { transform: translate3d(5px, -4px, 9px) rotateX(-8deg) rotateZ(-7deg); }
+      68% { transform: translate3d(2px, 2px, -2px) rotateX(5deg) rotateZ(-4deg); }
+    }
+    @keyframes viking-shadow-depth {
+      0%, 100% { transform: translateZ(0) scale(1); opacity: .32; }
+      18%, 43%, 68% { transform: translateZ(-8px) scale(.84); opacity: .22; }
+      29%, 55%, 81% { transform: translateZ(0) scale(.96); opacity: .29; }
     }
     @keyframes viking-flex-left {
-      from { transform: rotate(-5deg); }
-      to { transform: rotate(12deg) scale(1.08); }
+      0%, 100% { transform: translateZ(0) rotateX(0) rotateY(0) rotateZ(0); }
+      18% { transform: translate3d(-2px, -4px, 10px) rotateX(-12deg) rotateY(-14deg) rotateZ(-16deg); }
+      38% { transform: translate3d(1px, 2px, 2px) rotateX(6deg) rotateY(8deg) rotateZ(4deg); }
+      52% { transform: translate3d(-4px, -7px, 15px) rotateX(-18deg) rotateY(-18deg) rotateZ(17deg) scale(1.06); }
+      68% { transform: translate3d(2px, 1px, 5px) rotateX(8deg) rotateY(10deg) rotateZ(-5deg); }
+      84% { transform: translate3d(-2px, -3px, 9px) rotateX(-10deg) rotateY(-12deg) rotateZ(-11deg); }
     }
     @keyframes viking-flex-right {
-      from { transform: rotate(5deg); }
-      to { transform: rotate(-12deg) scale(1.08); }
+      0%, 100% { transform: translateZ(0) rotateX(0) rotateY(0) rotateZ(0); }
+      18% { transform: translate3d(2px, -4px, 10px) rotateX(-12deg) rotateY(14deg) rotateZ(16deg); }
+      38% { transform: translate3d(-1px, 2px, 2px) rotateX(6deg) rotateY(-8deg) rotateZ(-4deg); }
+      52% { transform: translate3d(4px, -7px, 15px) rotateX(-18deg) rotateY(18deg) rotateZ(-17deg) scale(1.06); }
+      68% { transform: translate3d(-2px, 1px, 5px) rotateX(8deg) rotateY(-10deg) rotateZ(5deg); }
+      84% { transform: translate3d(2px, -3px, 9px) rotateX(-10deg) rotateY(12deg) rotateZ(11deg); }
     }
     @keyframes viking-bicep-pump {
-      from { transform: scale(1); }
-      to { transform: scale(1.35, 1.2); }
+      0%, 100% { transform: scale(1); }
+      22% { transform: rotateY(-8deg) scale(1.04, 1.02); }
+      46% { transform: rotateY(12deg) scale(1.28, 1.16); }
+      60% { transform: rotateY(-6deg) scale(1.08, 1.04); }
+      78% { transform: rotateY(8deg) scale(1.22, 1.12); }
+      91% { transform: scale(1); }
     }
     @media (prefers-reduced-motion: reduce) {
       .viking-card.celebrating .viking-dancer,
       .viking-card.celebrating .viking-left-arm,
       .viking-card.celebrating .viking-right-arm,
       .viking-card.celebrating .viking-left-bicep,
-      .viking-card.celebrating .viking-right-bicep {
+      .viking-card.celebrating .viking-right-bicep,
+      .viking-card.celebrating .viking-torso,
+      .viking-card.celebrating .viking-head,
+      .viking-card.celebrating .viking-left-leg,
+      .viking-card.celebrating .viking-right-leg,
+      .viking-card.celebrating .viking-stage-shadow {
         animation: none;
       }
     }
@@ -75,8 +175,8 @@
     <header class="mb-9 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <p class="mb-2 text-sm font-semibold uppercase tracking-[.2em] text-violet-600">Your personal dashboard</p>
-        <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">Daily Rhythm</h1>
-        <p class="mt-2 text-slate-500">Small steps, steady progress.</p>
+        <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">SHIFT.</h1>
+        <p class="mt-2 text-slate-500">Small Shifts. Big Changes.</p>
       </div>
       <div class="rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-sm">
         <p class="text-xs font-medium uppercase tracking-wide text-slate-400">Today</p>
@@ -85,6 +185,44 @@
     </header>
 
     <div id="notice" class="mb-6 hidden rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status"></div>
+
+    <section class="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="claude-model-heading">
+      <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,280px)] sm:items-center">
+        <div>
+          <h2 id="claude-model-heading" class="font-bold">Claude model preference</h2>
+          <p class="mt-1 text-sm text-slate-500">Choose a Claude model. This preference is saved in this browser; Claude is not connected to the app yet. A secure backend is needed before the app can send Claude requests.</p>
+        </div>
+        <div>
+          <label for="claude-model-selector" class="mb-1 block text-sm font-medium">Model</label>
+          <select id="claude-model-selector" class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
+            <optgroup label="Latest models">
+              <option value="claude-opus-5-5" selected>Claude Opus 5.5 — recommended</option>
+              <option value="claude-fable-5-2">Claude Fable 5.2</option>
+              <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+              <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
+            </optgroup>
+            <optgroup label="Limited access">
+              <option value="claude-mythos-5-2">Claude Mythos 5.2 — limited access</option>
+              <option value="claude-mythos-5-1">Claude Mythos 5.1 — limited access</option>
+              <option value="claude-mythos-5">Claude Mythos 5 — limited access</option>
+            </optgroup>
+            <optgroup label="Other available models">
+              <option value="claude-fable-5-1">Claude Fable 5.1</option>
+              <option value="claude-fable-5">Claude Fable 5</option>
+              <option value="claude-opus-5">Claude Opus 5</option>
+              <option value="claude-opus-4-8">Claude Opus 4.8</option>
+              <option value="claude-opus-4-7">Claude Opus 4.7</option>
+              <option value="claude-opus-4-6">Claude Opus 4.6</option>
+              <option value="claude-opus-4-5">Claude Opus 4.5</option>
+              <option value="claude-sonnet-5">Claude Sonnet 5</option>
+              <option value="claude-sonnet-4-6">Claude Sonnet 4.6</option>
+              <option value="claude-haiku-4-5">Claude Haiku 4.5</option>
+            </optgroup>
+          </select>
+          <p id="claude-model-status" class="mt-2 text-xs text-slate-500" role="status" aria-live="polite">Claude is not connected yet.</p>
+        </div>
+      </div>
+    </section>
 
     <section class="mb-10 grid gap-4 sm:grid-cols-3" aria-label="Daily progress">
       <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -106,40 +244,93 @@
         <p class="text-sm font-semibold uppercase tracking-wide text-violet-700">Streak champion</p>
         <p id="viking-message" class="mt-1 text-slate-700" aria-live="polite">Keep a daily streak going and your Viking will celebrate tomorrow's check-in.</p>
       </div>
-      <svg class="h-28 w-28 shrink-0 sm:h-36 sm:w-36" viewBox="0 0 220 220" aria-hidden="true">
-        <ellipse cx="110" cy="202" rx="54" ry="8" fill="#ddd6fe"/>
+      <div class="viking-stage h-28 w-28 shrink-0 sm:h-36 sm:w-36">
+      <svg class="h-full w-full" viewBox="0 0 220 220" aria-hidden="true">
+        <defs>
+          <linearGradient id="viking-skin" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ffe0bb"/>
+            <stop offset="52%" stop-color="#f2b880"/>
+            <stop offset="100%" stop-color="#c77d50"/>
+          </linearGradient>
+          <radialGradient id="viking-muscle" cx="30%" cy="20%" r="85%">
+            <stop offset="0%" stop-color="#ffe1c1"/>
+            <stop offset="58%" stop-color="#e8a36e"/>
+            <stop offset="100%" stop-color="#bd7046"/>
+          </radialGradient>
+          <linearGradient id="viking-tunic" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#fbbf24"/>
+            <stop offset="48%" stop-color="#b45309"/>
+            <stop offset="100%" stop-color="#78350f"/>
+          </linearGradient>
+          <linearGradient id="viking-trousers" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#475569"/>
+            <stop offset="50%" stop-color="#1e293b"/>
+            <stop offset="100%" stop-color="#475569"/>
+          </linearGradient>
+          <linearGradient id="viking-boots" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#b45309"/>
+            <stop offset="100%" stop-color="#431407"/>
+          </linearGradient>
+          <linearGradient id="viking-helmet" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#cbd5e1"/>
+            <stop offset="55%" stop-color="#64748b"/>
+            <stop offset="100%" stop-color="#334155"/>
+          </linearGradient>
+          <linearGradient id="viking-beard" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#a16207"/>
+            <stop offset="100%" stop-color="#451a03"/>
+          </linearGradient>
+          <linearGradient id="viking-gold" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#fde68a"/>
+            <stop offset="100%" stop-color="#d97706"/>
+          </linearGradient>
+        </defs>
+        <ellipse class="viking-stage-shadow" cx="110" cy="202" rx="54" ry="8" fill="#8b5cf6" opacity=".32"/>
         <g class="viking-dancer">
-          <path d="M85 130 74 188h22l14-42 14 42h22l-11-58z" fill="#334155"/>
-          <path d="m75 181-7 12c-1 3 1 6 4 6h28l-3-18zm68 0 7 12c1 3-1 6-4 6h-28l3-18z" fill="#7c2d12"/>
-          <path d="M82 89c-13 0-22 8-27 21l-12 20 15 10 18-21 7 36c14 9 44 9 58 0l7-36 18 21 15-10-12-20c-5-13-14-21-27-21z" fill="#b45309"/>
-          <path d="M83 94c-11 0-17 5-22 16l-12 20 10 6 17-21 10-17zm54 0c11 0 17 5 22 16l12 20-10 6-17-21-10-17z" fill="#f2b880"/>
+          <g class="viking-legs">
+            <g class="viking-left-leg">
+              <path d="M85 130 74 188h22l14-42z" fill="url(#viking-trousers)"/>
+              <path d="m75 181-7 12c-1 3 1 6 4 6h28l-3-18z" fill="url(#viking-boots)"/>
+            </g>
+            <g class="viking-right-leg">
+              <path d="m110 146 14 42h22l-11-58z" fill="url(#viking-trousers)"/>
+              <path d="m143 181 7 12c1 3-1 6-4 6h-28l3-18z" fill="url(#viking-boots)"/>
+            </g>
+          </g>
+          <g class="viking-torso">
+            <path d="M82 89c-13 0-22 8-27 21l-12 20 15 10 18-21 7 36c14 9 44 9 58 0l7-36 18 21 15-10-12-20c-5-13-14-21-27-21z" fill="url(#viking-tunic)"/>
+            <path d="M83 94c-11 0-17 5-22 16l-12 20 10 6 17-21 10-17zm54 0c11 0 17 5 22 16l12 20-10 6-17-21-10-17z" fill="url(#viking-skin)"/>
+          </g>
           <g class="viking-left-arm">
-            <path d="M59 108 49 91l-3-23 13-3 8 21 19 14-9 13z" fill="#f2b880"/>
-            <ellipse class="viking-left-bicep" cx="68" cy="99" rx="13" ry="9" fill="#e8a36e"/>
+            <path d="M59 108 49 91l-3-23 13-3 8 21 19 14-9 13z" fill="url(#viking-skin)"/>
+            <ellipse class="viking-left-bicep" cx="68" cy="99" rx="13" ry="9" fill="url(#viking-muscle)"/>
             <path d="M62 96c3-3 7-4 11-2" fill="none" stroke="#f8c99d" stroke-width="2" stroke-linecap="round"/>
-            <path d="M47 73c-8 3-13-1-12-8 1-7 9-11 17-8 7 3 10 10 6 15z" fill="#f2b880"/>
+            <path d="M47 73c-8 3-13-1-12-8 1-7 9-11 17-8 7 3 10 10 6 15z" fill="url(#viking-skin)"/>
           </g>
           <g class="viking-right-arm">
-            <path d="m161 108 10-17 3-23-13-3-8 21-19 14 9 13z" fill="#f2b880"/>
-            <ellipse class="viking-right-bicep" cx="152" cy="99" rx="13" ry="9" fill="#e8a36e"/>
+            <path d="m161 108 10-17 3-23-13-3-8 21-19 14 9 13z" fill="url(#viking-skin)"/>
+            <ellipse class="viking-right-bicep" cx="152" cy="99" rx="13" ry="9" fill="url(#viking-muscle)"/>
             <path d="M147 94c4-2 8-1 11 2" fill="none" stroke="#f8c99d" stroke-width="2" stroke-linecap="round"/>
-            <path d="M173 73c8 3 13-1 12-8-1-7-9-11-17-8-7 3-10 10-6 15z" fill="#f2b880"/>
+            <path d="M173 73c8 3 13-1 12-8-1-7-9-11-17-8-7 3-10 10-6 15z" fill="url(#viking-skin)"/>
           </g>
-          <path d="M82 133h56l6 19c-17 10-51 10-68 0z" fill="#78350f"/>
-          <path d="M103 136h14v11h-14z" fill="#fbbf24"/>
-          <circle cx="110" cy="69" r="32" fill="#f2b880"/>
-          <path d="M80 76c4 15 15 26 30 27 15-1 26-12 30-27l-5-6c-8 7-16 9-25 9s-17-2-25-9z" fill="#78350f"/>
-          <path d="M90 63c4-3 9-3 13-1m14 0c4-2 9-2 13 1" fill="none" stroke="#334155" stroke-width="3" stroke-linecap="round"/>
-          <ellipse cx="97" cy="69" rx="5" ry="4" fill="#fff"/>
-          <ellipse cx="123" cy="69" rx="5" ry="4" fill="#fff"/>
-          <circle cx="98" cy="69" r="2.5" fill="#1e293b"/>
-          <circle cx="124" cy="69" r="2.5" fill="#1e293b"/>
-          <path d="M104 84h12" stroke="#7c2d12" stroke-width="3" stroke-linecap="round"/>
-          <path d="M82 51c2-15 13-24 28-24s26 9 28 24l-8 8H90z" fill="#64748b" stroke="#334155" stroke-width="4"/>
-          <path d="M87 46 69 34c-3-2-7 1-5 5l11 22 12-4zm46 0 18-12c3-2 7 1 5 5l-11 22-12-4z" fill="#fbbf24" stroke="#334155" stroke-width="4" stroke-linejoin="round"/>
-          <path d="M84 56h52" stroke="#fbbf24" stroke-width="5"/>
+          <g class="viking-head">
+            <path d="M82 133h56l6 19c-17 10-51 10-68 0z" fill="url(#viking-beard)"/>
+            <path d="M103 136h14v11h-14z" fill="url(#viking-gold)"/>
+            <circle cx="110" cy="69" r="32" fill="url(#viking-skin)"/>
+            <path d="M80 76c4 15 15 26 30 27 15-1 26-12 30-27l-5-6c-8 7-16 9-25 9s-17-2-25-9z" fill="url(#viking-beard)"/>
+            <path d="M90 63c4-3 9-3 13-1m14 0c4-2 9-2 13 1" fill="none" stroke="#334155" stroke-width="3" stroke-linecap="round"/>
+            <ellipse cx="97" cy="69" rx="5" ry="4" fill="#fff"/>
+            <ellipse cx="123" cy="69" rx="5" ry="4" fill="#fff"/>
+            <circle cx="98" cy="69" r="2.5" fill="#1e293b"/>
+            <circle cx="124" cy="69" r="2.5" fill="#1e293b"/>
+            <path d="M104 84h12" stroke="#7c2d12" stroke-width="3" stroke-linecap="round"/>
+            <path d="M82 51c2-15 13-24 28-24s26 9 28 24l-8 8H90z" fill="url(#viking-helmet)" stroke="#334155" stroke-width="4"/>
+            <path d="M87 46 69 34c-3-2-7 1-5 5l11 22 12-4zm46 0 18-12c3-2 7 1 5 5l-11 22-12-4z" fill="url(#viking-gold)" stroke="#334155" stroke-width="4" stroke-linejoin="round"/>
+            <path d="M84 56h52" stroke="url(#viking-gold)" stroke-width="5"/>
+          </g>
         </g>
       </svg>
+      </div>
     </section>
 
     <section class="mb-12" aria-labelledby="habits-heading">
@@ -155,13 +346,14 @@
         <label class="sr-only" for="habit-category">Habit category</label>
         <select id="habit-category" class="rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
           <option>Health</option>
-          <option>Productivity</option>
           <option>Success</option>
+          <option>Productivity</option>
+          <option>Non-negotiables</option>
         </select>
         <button class="rounded-xl bg-violet-600 px-5 py-3 font-semibold text-white transition hover:bg-violet-700">Add habit</button>
       </form>
 
-      <div id="habit-groups" class="grid gap-5 lg:grid-cols-3"></div>
+      <div id="habit-groups" class="grid gap-5 lg:grid-cols-2 xl:grid-cols-4"></div>
     </section>
 
     <section aria-labelledby="tasks-heading">
@@ -183,47 +375,154 @@
         <label class="sr-only" for="task-category">Task category</label>
         <select id="task-category" class="rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
           <option>Health</option>
-          <option>Productivity</option>
           <option>Success</option>
+          <option>Productivity</option>
+          <option>Non-negotiables</option>
         </select>
         <button class="rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white transition hover:bg-slate-700">Add task</button>
       </form>
 
       <div id="task-list" class="space-y-3"></div>
     </section>
+
+    <section class="mt-12" aria-labelledby="leaderboard-heading">
+      <div class="mb-5">
+        <h2 id="leaderboard-heading" class="text-2xl font-bold">Streak leaderboard</h2>
+        <p class="mt-1 text-sm text-slate-500">Compare your longest habit streak with other signed-in users.</p>
+      </div>
+
+      <div id="leaderboard-config-warning" class="mb-4 hidden rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status"></div>
+      <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <form id="leaderboard-auth-form" class="space-y-3">
+            <label class="block text-sm font-medium" for="leaderboard-display-name">Display name <span class="font-normal text-slate-500">(required to join)</span></label>
+            <input id="leaderboard-display-name" maxlength="32" autocomplete="nickname" placeholder="Choose a name others will see"
+              class="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
+            <label class="block text-sm font-medium" for="leaderboard-email">Email</label>
+            <input id="leaderboard-email" type="email" required autocomplete="email" placeholder="you@example.com"
+              class="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
+            <label class="block text-sm font-medium" for="leaderboard-password">Password</label>
+            <input id="leaderboard-password" type="password" required minlength="8" autocomplete="current-password" placeholder="At least 8 characters"
+              class="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
+            <div class="flex flex-wrap gap-3 pt-1">
+              <button id="leaderboard-signup" type="button" class="rounded-xl bg-violet-600 px-4 py-3 font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50">Create account</button>
+              <button id="leaderboard-signin" type="button" class="rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">Sign in</button>
+            </div>
+          </form>
+
+          <div id="leaderboard-account" class="hidden">
+            <p id="leaderboard-account-label" class="font-medium"></p>
+            <p class="mt-1 text-sm text-slate-500">Your email is not shown on the leaderboard.</p>
+            <div class="mt-4 flex flex-wrap gap-3">
+              <button id="leaderboard-join" type="button" class="rounded-xl bg-violet-600 px-4 py-3 font-semibold text-white transition hover:bg-violet-700">Join leaderboard</button>
+              <button id="leaderboard-leave" type="button" class="hidden rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 transition hover:bg-slate-50">Stop sharing</button>
+              <button id="leaderboard-signout" type="button" class="rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 transition hover:bg-slate-50">Sign out</button>
+            </div>
+          </div>
+          <p id="leaderboard-status" class="mt-4 text-sm text-slate-600" aria-live="polite">Set up Supabase to enable the shared leaderboard.</p>
+        </div>
+
+        <ol id="leaderboard-list" class="space-y-3" aria-label="User streak rankings">
+          <li class="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm">The leaderboard will appear here after you sign in.</li>
+        </ol>
+      </div>
+    </section>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     const STORAGE_KEY = "daily-rhythm-data";
-    const categories = ["Health", "Productivity", "Success"];
+    const CLAUDE_MODEL_STORAGE_KEY = "shift-claude-model";
+    const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
+    const SUPABASE_PUBLISHABLE_KEY = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY";
+    const supabaseClient =
+      window.supabase?.createClient &&
+      SUPABASE_URL.startsWith("https://") &&
+      !SUPABASE_URL.includes("YOUR_") &&
+      SUPABASE_PUBLISHABLE_KEY &&
+      !SUPABASE_PUBLISHABLE_KEY.includes("YOUR_")
+        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
+        : null;
+    const categories = ["Health", "Success", "Productivity", "Non-negotiables"];
     const categoryStyles = {
       Health: "border-emerald-200 bg-emerald-50 text-emerald-700",
+      Success: "border-amber-200 bg-amber-50 text-amber-700",
       Productivity: "border-blue-200 bg-blue-50 text-blue-700",
-      Success: "border-amber-200 bg-amber-50 text-amber-700"
+      "Non-negotiables": "border-violet-200 bg-violet-50 text-violet-700"
     };
+    const REQUIRED_HABITS = [
+      { id: "required-wake-up-early", name: "Wake up early" },
+      { id: "required-drink-water", name: "Drink 64 ounces of water" },
+      { id: "required-read", name: "Read" },
+      { id: "required-stretch", name: "Stretch" },
+      { id: "required-be-active", name: "Be active" },
+      { id: "required-positive-thing", name: "Say one positive thing to someone" },
+      { id: "required-meditate", name: "Meditate" },
+      { id: "required-reflect", name: "Reflect" }
+    ];
 
     const notice = document.getElementById("notice");
+    let currentUser = null;
+    let currentDisplayName = "";
+    let hasJoinedLeaderboard = false;
 
     function showNotice(message) {
       notice.textContent = message;
       notice.classList.remove("hidden");
     }
 
+    function ensureRequiredHabits(savedState) {
+      let changed = false;
+      for (const requiredHabit of REQUIRED_HABITS) {
+        const existing = savedState.habits.find(habit =>
+          habit.id === requiredHabit.id ||
+          (habit.category === "Non-negotiables" &&
+            String(habit.name ?? "").trim().toLowerCase() === requiredHabit.name.toLowerCase())
+        );
+        if (existing) {
+          if (!existing.locked) {
+            existing.locked = true;
+            changed = true;
+          }
+        } else {
+          savedState.habits.push({
+            ...requiredHabit,
+            category: "Non-negotiables",
+            streak: 0,
+            lastCompletedDate: null,
+            locked: true
+          });
+          changed = true;
+        }
+      }
+      return changed;
+    }
+
     function getSavedState() {
+      let savedState;
+      let canPersist = true;
       try {
         const saved = localStorage.getItem(STORAGE_KEY);
-        if (!saved) return { habits: [], tasks: [] };
-
-        const parsed = JSON.parse(saved);
-        if (!Array.isArray(parsed.habits) || !Array.isArray(parsed.tasks)) {
+        savedState = saved ? JSON.parse(saved) : { habits: [], tasks: [] };
+        if (!Array.isArray(savedState.habits) || !Array.isArray(savedState.tasks)) {
           throw new Error("Saved data has an unexpected format.");
         }
-        return parsed;
       } catch (error) {
         console.error("Could not read saved tracker data:", error);
         showNotice("Saved data could not be read. The tracker will start with an empty list.");
-        return { habits: [], tasks: [] };
+        savedState = { habits: [], tasks: [] };
+        canPersist = false;
       }
+
+      if (ensureRequiredHabits(savedState) && canPersist) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(savedState));
+        } catch (error) {
+          console.error("Could not save required non-negotiable habits:", error);
+          showNotice("Required habits were added for this session, but could not be saved in this browser.");
+        }
+      }
+      return savedState;
     }
 
     let state = getSavedState();
@@ -236,6 +535,32 @@
         console.error("Could not save tracker data:", error);
         showNotice("Changes are visible now, but could not be saved in this browser.");
       }
+    }
+
+    function initializeClaudeModelSelector() {
+      const selector = document.getElementById("claude-model-selector");
+      const status = document.getElementById("claude-model-status");
+      try {
+        const savedModel = localStorage.getItem(CLAUDE_MODEL_STORAGE_KEY);
+        const isAvailable = Array.from(selector.options).some(option => option.value === savedModel);
+        if (isAvailable) {
+          selector.value = savedModel;
+          status.textContent = "Saved selection loaded from this browser. Claude is not connected yet.";
+        }
+      } catch (error) {
+        console.error("Could not load saved Claude model preference:", error);
+        status.textContent = "Could not load the saved preference; using Claude Opus 5.5 for this visit.";
+      }
+
+      selector.addEventListener("change", () => {
+        try {
+          localStorage.setItem(CLAUDE_MODEL_STORAGE_KEY, selector.value);
+          status.textContent = `${selector.selectedOptions[0]?.textContent || selector.value} saved in this browser. Claude is not connected yet.`;
+        } catch (error) {
+          console.error("Could not save Claude model preference:", error);
+          status.textContent = "Could not save your model choice in this browser.";
+        }
+      });
     }
 
     function makeId() {
@@ -260,6 +585,248 @@
       if (className) element.className = className;
       if (text !== undefined) element.textContent = text;
       return element;
+    }
+
+    function setLeaderboardStatus(message) {
+      document.getElementById("leaderboard-status").textContent = message;
+    }
+
+    function showLeaderboardError(context, error) {
+      console.error(context, error);
+      showNotice(`${context}: ${error.message || "Unexpected error."}`);
+    }
+
+    function setLeaderboardListMessage(message) {
+      document.getElementById("leaderboard-list").replaceChildren(
+        makeElement("li", "rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm", message)
+      );
+    }
+
+    function updateLeaderboardAuthUI() {
+      const signedIn = Boolean(currentUser);
+      document.getElementById("leaderboard-auth-form").classList.toggle("hidden", signedIn);
+      document.getElementById("leaderboard-account").classList.toggle("hidden", !signedIn);
+      document.getElementById("leaderboard-account-label").textContent =
+        currentDisplayName ? `Signed in as ${currentDisplayName}` : "Signed in";
+      document.getElementById("leaderboard-join").classList.toggle("hidden", !signedIn || hasJoinedLeaderboard);
+      document.getElementById("leaderboard-leave").classList.toggle("hidden", !signedIn || !hasJoinedLeaderboard);
+    }
+
+    function getLongestActiveStreak() {
+      const today = dateKey();
+      const yesterday = yesterdayKey();
+      return state.habits.reduce((longest, habit) => {
+        const isActive = habit.lastCompletedDate === today || habit.lastCompletedDate === yesterday;
+        const streak = Number(habit.streak) || 0;
+        return Math.max(longest, isActive ? streak : 0);
+      }, 0);
+    }
+
+    async function loadLeaderboard() {
+      const { data, error } = await supabaseClient
+        .from("streak_leaderboard")
+        .select("display_name, streak_days")
+        .order("streak_days", { ascending: false })
+        .order("display_name", { ascending: true });
+      if (error) throw error;
+
+      const list = document.getElementById("leaderboard-list");
+      list.replaceChildren();
+      if (data.length === 0) {
+        setLeaderboardListMessage("No one has joined yet. Be the first!");
+        return;
+      }
+
+      data.forEach((entry, index) => {
+        const item = makeElement("li", "flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm");
+        item.append(
+          makeElement("span", "font-bold text-violet-700", `${index + 1}.`),
+          makeElement("span", "min-w-0 flex-1 truncate font-medium", entry.display_name),
+          makeElement("span", "shrink-0 text-sm font-semibold text-slate-600", `${entry.streak_days} day${entry.streak_days === 1 ? "" : "s"}`)
+        );
+        list.append(item);
+      });
+    }
+
+    async function refreshSignedInUser(user) {
+      const { data, error } = await supabaseClient
+        .from("streak_leaderboard")
+        .select("display_name")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (error) throw error;
+
+      currentUser = user;
+      hasJoinedLeaderboard = Boolean(data);
+      currentDisplayName = data?.display_name || user.user_metadata?.display_name?.trim() || "";
+      updateLeaderboardAuthUI();
+      setLeaderboardStatus(hasJoinedLeaderboard
+        ? "You’re sharing your longest active streak. Habit check-ins update it automatically."
+        : "You’re signed in but not listed. Join to share your display name and longest active streak.");
+      await loadLeaderboard();
+    }
+
+    async function syncJoinedStreak() {
+      if (!supabaseClient || !currentUser || !hasJoinedLeaderboard) return;
+      try {
+        const { error } = await supabaseClient.from("streak_leaderboard").upsert({
+          user_id: currentUser.id,
+          display_name: currentDisplayName,
+          streak_days: getLongestActiveStreak(),
+          updated_at: new Date().toISOString()
+        }, { onConflict: "user_id" });
+        if (error) throw error;
+        await loadLeaderboard();
+      } catch (error) {
+        showLeaderboardError("Could not update your leaderboard streak", error);
+      }
+    }
+
+    async function joinLeaderboard() {
+      const nameInput = document.getElementById("leaderboard-display-name");
+      const displayName = (nameInput.value.trim() || currentDisplayName).trim();
+      if (!displayName) {
+        showNotice("Enter a display name before joining the leaderboard.");
+        nameInput.focus();
+        return;
+      }
+
+      try {
+        const { error } = await supabaseClient.from("streak_leaderboard").upsert({
+          user_id: currentUser.id,
+          display_name: displayName,
+          streak_days: getLongestActiveStreak(),
+          updated_at: new Date().toISOString()
+        }, { onConflict: "user_id" });
+        if (error) throw error;
+
+        currentDisplayName = displayName;
+        hasJoinedLeaderboard = true;
+        updateLeaderboardAuthUI();
+        setLeaderboardStatus("You joined the leaderboard. Your email is private; only your display name and streak are shown.");
+        await loadLeaderboard();
+      } catch (error) {
+        showLeaderboardError("Could not join the leaderboard", error);
+      }
+    }
+
+    async function leaveLeaderboard() {
+      try {
+        const { error } = await supabaseClient
+          .from("streak_leaderboard")
+          .delete()
+          .eq("user_id", currentUser.id);
+        if (error) throw error;
+
+        hasJoinedLeaderboard = false;
+        updateLeaderboardAuthUI();
+        setLeaderboardStatus("You stopped sharing your streak.");
+        await loadLeaderboard();
+      } catch (error) {
+        showLeaderboardError("Could not leave the leaderboard", error);
+      }
+    }
+
+    async function signUpForLeaderboard() {
+      const displayName = document.getElementById("leaderboard-display-name").value.trim();
+      const email = document.getElementById("leaderboard-email").value.trim();
+      const password = document.getElementById("leaderboard-password").value;
+      if (!email || password.length < 8) {
+        showNotice("Enter a valid email and a password with at least 8 characters.");
+        return;
+      }
+      if (!displayName) {
+        showNotice("Choose a display name before creating an account.");
+        return;
+      }
+      if (displayName.length > 32) {
+        showNotice("Display names must be 32 characters or fewer.");
+        return;
+      }
+
+      try {
+        const { data, error } = await supabaseClient.auth.signUp({
+          email,
+          password,
+          options: { data: { display_name: displayName } }
+        });
+        if (error) throw error;
+
+        if (data.session) {
+          await refreshSignedInUser(data.user);
+          setLeaderboardStatus("Account created. Join the leaderboard when you’re ready to share your streak.");
+        } else {
+          setLeaderboardStatus("Account created. Check your email to confirm it, then sign in here.");
+        }
+      } catch (error) {
+        showLeaderboardError("Could not create your account", error);
+      }
+    }
+
+    async function signInToLeaderboard() {
+      const email = document.getElementById("leaderboard-email").value.trim();
+      const password = document.getElementById("leaderboard-password").value;
+      if (!email || !password) {
+        showNotice("Enter your email and password to sign in.");
+        return;
+      }
+      try {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        await refreshSignedInUser(data.user);
+      } catch (error) {
+        showLeaderboardError("Could not sign in", error);
+      }
+    }
+
+    async function signOutOfLeaderboard() {
+      try {
+        const { error } = await supabaseClient.auth.signOut();
+        if (error) throw error;
+        currentUser = null;
+        currentDisplayName = "";
+        hasJoinedLeaderboard = false;
+        updateLeaderboardAuthUI();
+        setLeaderboardStatus("You’re signed out. Sign in to view the leaderboard.");
+        setLeaderboardListMessage("Sign in to view the leaderboard.");
+      } catch (error) {
+        showLeaderboardError("Could not sign out", error);
+      }
+    }
+
+    async function initializeLeaderboard() {
+      const configWarning = document.getElementById("leaderboard-config-warning");
+      if (!supabaseClient) {
+        configWarning.textContent = "Add your Supabase project URL and publishable (or anon) key in the page code, then run the database setup SQL.";
+        configWarning.classList.remove("hidden");
+        document.getElementById("leaderboard-signup").disabled = true;
+        document.getElementById("leaderboard-signin").disabled = true;
+        setLeaderboardListMessage("Configure Supabase to enable the shared leaderboard.");
+        return;
+      }
+
+      document.getElementById("leaderboard-auth-form").addEventListener("submit", event => {
+        event.preventDefault();
+        signInToLeaderboard();
+      });
+      document.getElementById("leaderboard-signup").addEventListener("click", signUpForLeaderboard);
+      document.getElementById("leaderboard-signin").addEventListener("click", signInToLeaderboard);
+      document.getElementById("leaderboard-join").addEventListener("click", joinLeaderboard);
+      document.getElementById("leaderboard-leave").addEventListener("click", leaveLeaderboard);
+      document.getElementById("leaderboard-signout").addEventListener("click", signOutOfLeaderboard);
+
+      try {
+        const { data, error } = await supabaseClient.auth.getSession();
+        if (error) throw error;
+        if (data.session) {
+          await refreshSignedInUser(data.session.user);
+        } else {
+          setLeaderboardStatus("Create an account or sign in to join the shared leaderboard.");
+          setLeaderboardListMessage("Sign in to view the leaderboard.");
+        }
+      } catch (error) {
+        showLeaderboardError("Could not initialize the leaderboard", error);
+      }
     }
 
     function renderHabits() {
@@ -296,17 +863,27 @@
             makeElement("p", "mt-1 text-xs text-slate-500", `🔥 ${habit.streak || 0} day${habit.streak === 1 ? "" : "s"} streak`)
           );
 
-          const remove = makeElement("button", "px-2 text-sm text-slate-400 hover:text-rose-600");
-          remove.type = "button";
-          remove.textContent = "Remove";
-          remove.setAttribute("aria-label", `Remove habit ${habit.name}`);
-          remove.addEventListener("click", () => {
-            state.habits = state.habits.filter(item => item.id !== habit.id);
-            saveState();
-            render();
-          });
+          if (habit.locked) {
+            row.append(checkbox, details, makeElement(
+              "span",
+              "px-2 text-xs font-semibold text-violet-700",
+              "Required"
+            ));
+          } else {
+            const remove = makeElement("button", "px-2 text-sm text-slate-400 hover:text-rose-600");
+            remove.type = "button";
+            remove.textContent = "Remove";
+            remove.setAttribute("aria-label", `Remove habit ${habit.name}`);
+            remove.addEventListener("click", () => {
+              if (habit.locked) return;
+              state.habits = state.habits.filter(item => item.id !== habit.id);
+              saveState();
+              render();
+              void syncJoinedStreak();
+            });
 
-          row.append(checkbox, details, remove);
+            row.append(checkbox, details, remove);
+          }
           card.append(row);
         }
         container.append(card);
@@ -329,6 +906,7 @@
       }
       saveState();
       render();
+      void syncJoinedStreak();
       if (continuedStreak) {
         const card = document.getElementById("viking-card");
         document.getElementById("viking-message").textContent =
@@ -432,6 +1010,7 @@
       input.value = "";
       saveState();
       render();
+      void syncJoinedStreak();
       input.focus();
     });
 
@@ -454,7 +1033,9 @@
       input.focus();
     });
 
+    initializeClaudeModelSelector();
     render();
+    void initializeLeaderboard();
   </script>
 </body>
 </html>
