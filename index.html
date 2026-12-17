@@ -190,7 +190,7 @@
       <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,280px)] sm:items-center">
         <div>
           <h2 id="claude-model-heading" class="font-bold">Claude model preference</h2>
-          <p class="mt-1 text-sm text-slate-500">Choose a Claude model. This preference is saved in this browser; Claude is not connected to the app yet. A secure backend is needed before the app can send Claude requests.</p>
+          <p class="mt-1 text-sm text-slate-500">Choose which Claude model answers in chat. The API key stays on the secure server.</p>
         </div>
         <div>
           <label for="claude-model-selector" class="mb-1 block text-sm font-medium">Model</label>
@@ -219,9 +219,30 @@
               <option value="claude-haiku-4-5">Claude Haiku 4.5</option>
             </optgroup>
           </select>
-          <p id="claude-model-status" class="mt-2 text-xs text-slate-500" role="status" aria-live="polite">Claude is not connected yet.</p>
+          <p id="claude-model-status" class="mt-2 text-xs text-slate-500" role="status" aria-live="polite">Model choice is saved in this browser.</p>
         </div>
       </div>
+    </section>
+
+    <section class="mb-10 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="claude-chat-heading">
+      <div class="mb-4">
+        <h2 id="claude-chat-heading" class="text-xl font-bold">Chat with Claude</h2>
+        <p class="mt-1 text-sm text-slate-500">Sign in with your SHIFT account below to chat. Only the messages you send go to Anthropic through the secure server function; your habit and task lists are not included. Conversation history stays in this tab and clears when you reload.</p>
+      </div>
+      <div id="claude-chat-log" class="mb-4 max-h-96 space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-4" role="log" aria-live="polite" aria-relevant="additions">
+        <p class="text-sm text-slate-500">Sign in below to start a conversation.</p>
+      </div>
+      <form id="claude-chat-form" class="space-y-3">
+        <label for="claude-chat-input" class="sr-only">Message Claude</label>
+        <textarea id="claude-chat-input" rows="3" maxlength="4000" required disabled
+          placeholder="Ask Claude about your habits, goals, or plans..."
+          class="w-full resize-y rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:bg-slate-100"></textarea>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <p id="claude-chat-status" class="text-sm text-slate-600" role="status" aria-live="polite">Set up Supabase and deploy the Claude function to enable chat.</p>
+          <button id="claude-chat-send" type="submit" disabled
+            class="rounded-xl bg-violet-600 px-5 py-3 font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50">Send to Claude</button>
+        </div>
+      </form>
     </section>
 
     <section class="mb-10 grid gap-4 sm:grid-cols-3" aria-label="Daily progress">
@@ -433,8 +454,8 @@
   <script>
     const STORAGE_KEY = "daily-rhythm-data";
     const CLAUDE_MODEL_STORAGE_KEY = "shift-claude-model";
-    const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
-    const SUPABASE_PUBLISHABLE_KEY = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY";
+    const SUPABASE_URL = "https://pbshbjjqckdyaiucitph.supabase.co";
+    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_I0MFJSHTuou1AmFW8ATyIA_Yx2PxVuc";
     const supabaseClient =
       window.supabase?.createClient &&
       SUPABASE_URL.startsWith("https://") &&
@@ -465,6 +486,8 @@
     let currentUser = null;
     let currentDisplayName = "";
     let hasJoinedLeaderboard = false;
+    let claudeConversation = [];
+    let claudeChatSending = false;
 
     function showNotice(message) {
       notice.textContent = message;
@@ -545,7 +568,7 @@
         const isAvailable = Array.from(selector.options).some(option => option.value === savedModel);
         if (isAvailable) {
           selector.value = savedModel;
-          status.textContent = "Saved selection loaded from this browser. Claude is not connected yet.";
+          status.textContent = "Saved model preference loaded from this browser.";
         }
       } catch (error) {
         console.error("Could not load saved Claude model preference:", error);
@@ -555,12 +578,130 @@
       selector.addEventListener("change", () => {
         try {
           localStorage.setItem(CLAUDE_MODEL_STORAGE_KEY, selector.value);
-          status.textContent = `${selector.selectedOptions[0]?.textContent || selector.value} saved in this browser. Claude is not connected yet.`;
+          status.textContent = `${selector.selectedOptions[0]?.textContent || selector.value} saved in this browser.`;
         } catch (error) {
           console.error("Could not save Claude model preference:", error);
           status.textContent = "Could not save your model choice in this browser.";
         }
       });
+    }
+
+    function updateClaudeChatControls() {
+      const input = document.getElementById("claude-chat-input");
+      const sendButton = document.getElementById("claude-chat-send");
+      const canChat = Boolean(supabaseClient && currentUser) && !claudeChatSending;
+      input.disabled = !canChat;
+      sendButton.disabled = !canChat || !input.value.trim();
+      document.getElementById("claude-model-selector").disabled = claudeChatSending;
+    }
+
+    function refreshClaudeChatStatus() {
+      const status = document.getElementById("claude-chat-status");
+      const log = document.getElementById("claude-chat-log");
+      if (!supabaseClient) {
+        status.textContent = "Configure Supabase and deploy the Claude function to enable chat.";
+      } else if (!currentUser) {
+        status.textContent = "Sign in below to chat. You do not need to join the leaderboard.";
+      } else {
+        status.textContent = "Ready. Your conversation is kept in this tab only.";
+      }
+      if (!claudeConversation.length && log.children.length === 1) {
+        log.firstElementChild.textContent = currentUser
+          ? "Send a message to start your conversation."
+          : "Sign in below to start a conversation.";
+      }
+      updateClaudeChatControls();
+    }
+
+    function appendClaudeChatMessage(role, content) {
+      const log = document.getElementById("claude-chat-log");
+      if (!claudeConversation.length && log.children.length === 1) {
+        log.replaceChildren();
+      }
+      const message = makeElement("article", `rounded-xl p-3 ${role === "user" ? "ml-8 bg-violet-100" : "mr-8 bg-white"}`);
+      message.append(
+        makeElement("p", "text-xs font-semibold text-slate-500", role === "user" ? "You" : "Claude"),
+        makeElement("p", "mt-1 whitespace-pre-wrap break-words text-sm text-slate-800", content)
+      );
+      log.append(message);
+      log.scrollTop = log.scrollHeight;
+      return message;
+    }
+
+    function clearClaudeConversation(message = "Sign in below to start a conversation.") {
+      claudeConversation = [];
+      document.getElementById("claude-chat-log").replaceChildren(
+        makeElement("p", "text-sm text-slate-500", message)
+      );
+    }
+
+    async function getClaudeErrorMessage(error) {
+      if (error?.context instanceof Response) {
+        try {
+          const responseBody = await error.context.clone().json();
+          if (typeof responseBody.error === "string") return responseBody.error;
+        } catch (parseError) {
+          console.error("Could not read the Claude function error response:", parseError);
+        }
+      }
+      return error?.message || "Unexpected error while contacting Claude.";
+    }
+
+    async function sendClaudeMessage() {
+      if (!supabaseClient || !currentUser || claudeChatSending) return;
+
+      const input = document.getElementById("claude-chat-input");
+      const content = input.value.trim();
+      if (!content) return;
+
+      const priorMessages = claudeConversation.slice(-18);
+      const messages = [...priorMessages, { role: "user", content }];
+      const userBubble = appendClaudeChatMessage("user", content);
+      claudeChatSending = true;
+      document.getElementById("claude-chat-status").textContent = "Sending your message securely to Claude...";
+      updateClaudeChatControls();
+
+      try {
+        const { data, error } = await supabaseClient.functions.invoke("claude-chat", {
+          body: {
+            model: document.getElementById("claude-model-selector").value,
+            messages
+          }
+        });
+        if (error) throw error;
+        if (typeof data?.reply !== "string" || !data.reply.trim()) {
+          throw new Error("Claude returned an empty response.");
+        }
+
+        claudeConversation = [...messages, { role: "assistant", content: data.reply }];
+        appendClaudeChatMessage("assistant", data.reply);
+        input.value = "";
+        document.getElementById("claude-chat-status").textContent =
+          Number.isInteger(data.remaining) ? `Claude replied. ${data.remaining} messages remain today.` : "Claude replied.";
+      } catch (error) {
+        console.error("Could not send message to Claude:", error);
+        userBubble.remove();
+        if (!document.getElementById("claude-chat-log").children.length) {
+          document.getElementById("claude-chat-log").append(
+            makeElement("p", "text-sm text-slate-500", "Your message was not sent. It remains in the box so you can try again.")
+          );
+        }
+        document.getElementById("claude-chat-status").textContent = await getClaudeErrorMessage(error);
+      } finally {
+        claudeChatSending = false;
+        updateClaudeChatControls();
+      }
+    }
+
+    function initializeClaudeChat() {
+      const form = document.getElementById("claude-chat-form");
+      const input = document.getElementById("claude-chat-input");
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        void sendClaudeMessage();
+      });
+      input.addEventListener("input", updateClaudeChatControls);
+      refreshClaudeChatStatus();
     }
 
     function makeId() {
@@ -610,6 +751,7 @@
         currentDisplayName ? `Signed in as ${currentDisplayName}` : "Signed in";
       document.getElementById("leaderboard-join").classList.toggle("hidden", !signedIn || hasJoinedLeaderboard);
       document.getElementById("leaderboard-leave").classList.toggle("hidden", !signedIn || !hasJoinedLeaderboard);
+      refreshClaudeChatStatus();
     }
 
     function getLongestActiveStreak() {
@@ -649,6 +791,9 @@
     }
 
     async function refreshSignedInUser(user) {
+      if (currentUser && currentUser.id !== user.id) {
+        clearClaudeConversation("A different account signed in. Start a new conversation.");
+      }
       const { data, error } = await supabaseClient
         .from("streak_leaderboard")
         .select("display_name")
@@ -786,6 +931,7 @@
         currentUser = null;
         currentDisplayName = "";
         hasJoinedLeaderboard = false;
+        clearClaudeConversation();
         updateLeaderboardAuthUI();
         setLeaderboardStatus("You’re signed out. Sign in to view the leaderboard.");
         setLeaderboardListMessage("Sign in to view the leaderboard.");
@@ -1034,6 +1180,7 @@
     });
 
     initializeClaudeModelSelector();
+    initializeClaudeChat();
     render();
     void initializeLeaderboard();
   </script>
