@@ -1,0 +1,881 @@
+// Non Negotiable Habit Tracker — app logic
+(() => {
+  // ---------------------------------------------------------------- config
+  const STORAGE_KEY = "daily-rhythm-data";
+  const CLAUDE_MODEL_STORAGE_KEY = "shift-claude-model";
+  const SUPABASE_URL = "https://pbshbjjqckdyaiucitph.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_I0MFJSHTuou1AmFW8ATyIA_Yx2PxVuc";
+  const supabaseClient = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY) : null;
+
+  const FREEZES_PER_YEAR = 30;
+  const PTS_HABIT = 10, PTS_PERFECT = 50, PTS_STREAK_STEP = 5, PTS_STREAK_MAX = 150, PTS_BADGE = 250;
+
+  const REQUIRED_HABITS = [
+    { id: "required-wake-up-early", name: "Wake up early", icon: "sun" },
+    { id: "required-drink-water", name: "Drink 64 ounces of water", icon: "drop" },
+    { id: "required-read", name: "Read", icon: "book" },
+    { id: "required-stretch", name: "Stretch", icon: "stretch" },
+    { id: "required-be-active", name: "Be active", icon: "run" },
+    { id: "required-positive-thing", name: "Say one positive thing to someone", icon: "heart" },
+    { id: "required-meditate", name: "Meditate", icon: "lotus" },
+    { id: "required-reflect", name: "Reflect", icon: "pen" }
+  ];
+  const REQUIRED_IDS = REQUIRED_HABITS.map((h) => h.id);
+  const QUEST_ICONS = {
+    sun: '<circle cx="16" cy="16" r="6" fill="#ffc21a"/><g stroke="#ff9a1a" stroke-width="2.6" stroke-linecap="round"><path d="M16 3v4M16 25v4M3 16h4M25 16h4M6.8 6.8l2.8 2.8M22.4 22.4l2.8 2.8M6.8 25.2l2.8-2.8M22.4 9.6l2.8-2.8"/></g>',
+    drop: '<path d="M16 4c5 7 8 11 8 15a8 8 0 0 1-16 0c0-4 3-8 8-15z" fill="#5cc8ff" stroke="#2a9fd8" stroke-width="2"/><path d="M12 19a4 4 0 0 0 4 4" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+    book: '<path d="M4 7c4-2 8-2 12 1v18c-4-3-8-3-12-1z" fill="#2f80ed" stroke="#1f5fbf" stroke-width="2" stroke-linejoin="round"/><path d="M28 7c-4-2-8-2-12 1v18c4-3 8-3 12-1z" fill="#6aa8ff" stroke="#1f5fbf" stroke-width="2" stroke-linejoin="round"/>',
+    stretch: '<circle cx="16" cy="6" r="3.4" fill="#ff7a1a"/><path d="M6 11l10 3 10-3M16 14v6l-6 8M16 20l6 8" stroke="#d65a00" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    run: '<circle cx="20" cy="6" r="3.4" fill="#3fc35b"/><path d="M8 14l6-3 5 3 3 5M14 11l-2 8 6 4-2 6M12 19l-6 3" stroke="#2a9a42" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    heart: '<path d="M16 27S4 19.5 4 11.5A6 6 0 0 1 16 9a6 6 0 0 1 12 2.5C28 19.5 16 27 16 27z" fill="#ff4b4b" stroke="#d62f2f" stroke-width="2" stroke-linejoin="round"/>',
+    lotus: '<path d="M16 6c3 4 3 10 0 16-3-6-3-12 0-16z" fill="#a46bff"/><path d="M5 13c5 0 9 4 11 9-6 0-10-3-11-9zM27 13c-5 0-9 4-11 9 6 0 10-3 11-9z" fill="#c9a6ff" stroke="#7a45d6" stroke-width="1.6"/><path d="M5 25h22" stroke="#7a45d6" stroke-width="2.4" stroke-linecap="round"/>',
+    pen: '<path d="M6 26l2-7L21 6l5 5-13 13z" fill="#ffc21a" stroke="#8a4b20" stroke-width="2" stroke-linejoin="round"/><path d="M18 9l5 5" stroke="#8a4b20" stroke-width="2"/>'
+  };
+  const BADGES = [
+    { days: 1, name: "First Oath" }, { days: 7, name: "Week Warrior" },
+    { days: 30, name: "Shield Bearer" }, { days: 60, name: "Axe Swinger" }, { days: 90, name: "Longship Rower" },
+    { days: 120, name: "Raider" }, { days: 150, name: "Berserker" }, { days: 180, name: "Shieldwall Captain" },
+    { days: 210, name: "Jarl" }, { days: 240, name: "Storm Caller" }, { days: 270, name: "Rune Master" },
+    { days: 300, name: "Thunder Hammer" }, { days: 330, name: "Valkyrie's Chosen" }, { days: 365, name: "Legend of Valhalla" }
+  ];
+  const TIER_COLORS = [
+    ["#ffd37a", "#e09a2a"], ["#ff9f6b", "#e0602a"], ["#d9a06b", "#a8662f"], ["#d7dde5", "#8f9cac"], ["#ffd84a", "#d99a00"],
+    ["#ff8fa3", "#d6476a"], ["#ff6b4a", "#c2361a"], ["#6ad4ff", "#1f8fd6"], ["#7cf0b0", "#1fa866"], ["#b89bff", "#6a3fd6"],
+    ["#5f7bff", "#2a3fd6"], ["#ffb347", "#d65a00"], ["#f0e6ff", "#a46bff"], ["#ffe680", "#ff7a1a"]
+  ];
+  const REWARDS = [
+    { id: "shoutout", days: 30, name: "Shout-out", desc: "We celebrate you by name on our socials and in the app.", art: "megaphone" },
+    { id: "sticker", days: 90, name: "Viking sticker pack", desc: "Die-cut stickers mailed to your door.", art: "sticker" },
+    { id: "tshirt", days: 180, name: "Non Negotiable T-shirt", desc: "Can't be bought. Only earned.", art: "shirt" }
+  ];
+  const REWARD_ART = {
+    megaphone: '<path d="M6 18v-6l16-7v20L6 18z" fill="#ff7a1a" stroke="#d65a00" stroke-width="2" stroke-linejoin="round"/><path d="M8 18l2 7h4l-2-7" fill="#ffc21a" stroke="#d65a00" stroke-width="2" stroke-linejoin="round"/><path d="M26 11c2 2 2 6 0 8" stroke="#d65a00" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+    sticker: '<circle cx="16" cy="16" r="12" fill="#3fc35b" stroke="#2a9a42" stroke-width="2"/><path d="M28 16a12 12 0 0 1-12 12c0-7 5-12 12-12z" fill="#e9fbe9" stroke="#2a9a42" stroke-width="2"/><path d="M10 13c1-2 4-2 5 0M18 13c1-2 4-2 5 0M11 19c3 3 7 3 10 0" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/>',
+    shirt: '<path d="M11 4l5 3 5-3 8 5-3 6-3-1v14H9V14l-3 1-3-6z" fill="#2f80ed" stroke="#1f5fbf" stroke-width="2" stroke-linejoin="round"/><path d="M12 14h8M16 14v8" stroke="#ffc21a" stroke-width="2.4" stroke-linecap="round"/>'
+  };
+
+  // ---------------------------------------------------------------- dom helpers
+  const $ = (id) => document.getElementById(id);
+  const make = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = text; return el; };
+  const svgIcon = (inner, vb = "0 0 32 32") => `<svg viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
+  const useIcon = (id, cls = "icon") => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+  // ---------------------------------------------------------------- dates (local)
+  const dateKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const parseKey = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+  const addDays = (k, n) => { const d = parseKey(k); d.setDate(d.getDate() + n); return dateKey(d); };
+  const today = () => dateKey();
+  const yearOf = (k) => Number(k.slice(0, 4));
+  const fmtDay = (k, opts = { month: "short", day: "numeric" }) => new Intl.DateTimeFormat(undefined, opts).format(parseKey(k));
+
+  // ---------------------------------------------------------------- state
+  function freshState() {
+    return { habits: [], tasks: [], log: {}, freezes: { planned: [], auto: [] }, claims: {}, seenBadges: [], settings: { reminders: true, reminderTime: "19:00", autoFreeze: true, sound: true }, notified: {} };
+  }
+  function loadState() {
+    let s;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      s = raw ? JSON.parse(raw) : freshState();
+      if (!Array.isArray(s.habits) || !Array.isArray(s.tasks)) throw new Error("bad format");
+    } catch (e) {
+      console.error("Could not read saved data:", e);
+      s = freshState();
+      setTimeout(() => showNotice("Saved data could not be read, so the tracker started fresh."), 0);
+    }
+    const base = freshState();
+    s.log ||= {}; s.freezes ||= base.freezes; s.freezes.planned ||= []; s.freezes.auto ||= [];
+    s.claims ||= {}; s.seenBadges ||= []; s.notified ||= {};
+    s.settings = { ...base.settings, ...(s.settings || {}) };
+
+    // required habits always exist
+    for (const req of REQUIRED_HABITS) {
+      const existing = s.habits.find((h) => h.id === req.id || (h.category === "Non-negotiables" && String(h.name ?? "").trim().toLowerCase() === req.name.toLowerCase()));
+      if (existing) { existing.locked = true; existing.category = "Non-negotiables"; existing.id = existing.id || req.id; }
+      else s.habits.push({ id: req.id, name: req.name, category: "Non-negotiables", streak: 0, lastCompletedDate: null, locked: true });
+    }
+    // map any renamed legacy required habit ids onto the canonical ids
+    for (const req of REQUIRED_HABITS) {
+      const h = s.habits.find((x) => x.locked && x.name.toLowerCase() === req.name.toLowerCase());
+      if (h && h.id !== req.id) { renameInLog(s.log, h.id, req.id); h.id = req.id; }
+    }
+    // migrate old streak counters into a day-by-day log (once)
+    if (!s.migratedLog) {
+      for (const h of s.habits) {
+        if (!h.lastCompletedDate) continue;
+        const n = Math.max(1, Number(h.streak) || 1);
+        for (let i = 0; i < n && i < 3650; i++) addToLog(s.log, addDays(h.lastCompletedDate, -i), h.id);
+      }
+      s.migratedLog = true;
+    }
+    s.startDate ||= Object.keys(s.log).sort()[0] || today();
+    return s;
+  }
+  function renameInLog(log, from, to) { for (const d in log) log[d] = [...new Set(log[d].map((x) => (x === from ? to : x)))]; }
+  function addToLog(log, d, id) { (log[d] ||= []); if (!log[d].includes(id)) log[d].push(id); }
+
+  let state = loadState();
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    catch (e) { console.error(e); showNotice("Your changes show now but couldn't be saved in this browser."); }
+  }
+
+  // ---------------------------------------------------------------- game engine
+  const isDone = (d, id) => (state.log[d] || []).includes(id);
+  const isPerfect = (d) => REQUIRED_IDS.every((id) => isDone(d, id));
+  const isFrozen = (d) => state.freezes.planned.includes(d) || state.freezes.auto.includes(d);
+  const freezesUsedIn = (year) => [...new Set([...state.freezes.planned, ...state.freezes.auto])].filter((d) => yearOf(d) === year).length;
+  const freezesLeft = (year = yearOf(today())) => Math.max(0, FREEZES_PER_YEAR - freezesUsedIn(year));
+
+  function compute() {
+    const t = today(), season = yearOf(t);
+    let s = 0, best = 0, points = 0, seasonPoints = 0, todayPoints = 0;
+    const streakAt = {}, badgeDates = {};
+    const start = state.startDate < t ? state.startDate : t;
+    for (let d = start, guard = 0; d <= t && guard < 4000; d = addDays(d, 1), guard++) {
+      let p = (state.log[d] || []).length * PTS_HABIT;
+      if (isPerfect(d)) {
+        s++;
+        p += PTS_PERFECT + Math.min(PTS_STREAK_MAX, PTS_STREAK_STEP * (s - 1));
+      } else if (isFrozen(d) || d === t) {
+        // frozen keeps the streak; today is still in progress
+      } else s = 0;
+      if (s > best) {
+        for (const b of BADGES) if (b.days > best && b.days <= s) { badgeDates[b.days] = d; p += PTS_BADGE; }
+        best = s;
+      }
+      streakAt[d] = s;
+      points += p;
+      if (yearOf(d) === season) seasonPoints += p;
+      if (d === t) todayPoints = p;
+    }
+    const earned = BADGES.filter((b) => best >= b.days);
+    return { streak: s, best, points, seasonPoints, todayPoints, streakAt, badgeDates, earned };
+  }
+
+  // Use freeze days automatically when that is the only thing between the user and a broken streak.
+  function autoFreeze() {
+    if (!state.settings.autoFreeze) return null;
+    const t = today(), gap = [];
+    let d = addDays(t, -1);
+    while (d >= state.startDate && !isPerfect(d) && !isFrozen(d) && gap.length < 400) { gap.push(d); d = addDays(d, -1); }
+    if (!gap.length || d < state.startDate) return null;
+    const anchor = compute().streakAt[d] || 0;
+    if (anchor < 1) return null;
+    const byYear = {};
+    gap.forEach((g) => (byYear[yearOf(g)] = (byYear[yearOf(g)] || 0) + 1));
+    if (Object.entries(byYear).some(([y, n]) => n > freezesLeft(Number(y)))) return null;
+    state.freezes.auto.push(...gap);
+    save();
+    return { days: gap.length, streak: anchor };
+  }
+
+  function habitStreak(id) {
+    let d = isDone(today(), id) ? today() : addDays(today(), -1), n = 0;
+    for (let g = 0; g < 4000 && d >= state.startDate; g++, d = addDays(d, -1)) {
+      if (isDone(d, id)) n++;
+      else if (isFrozen(d)) continue;
+      else break;
+    }
+    return n;
+  }
+
+  // ---------------------------------------------------------------- sound
+  let audio;
+  function tone(notes) {
+    if (!state.settings.sound) return;
+    try {
+      audio ||= new (window.AudioContext || window.webkitAudioContext)();
+      const now = audio.currentTime;
+      notes.forEach(([f, t, len = .14, type = "triangle", vol = .18]) => {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.type = type; o.frequency.value = f;
+        g.gain.setValueAtTime(0, now + t); g.gain.linearRampToValueAtTime(vol, now + t + .01); g.gain.exponentialRampToValueAtTime(.001, now + t + len);
+        o.connect(g).connect(audio.destination); o.start(now + t); o.stop(now + t + len + .02);
+      });
+    } catch { /* sound is optional */ }
+  }
+  const sfx = {
+    check: () => tone([[880, 0], [1320, .07, .18]]),
+    uncheck: () => tone([[440, 0, .1, "sine", .12]]),
+    perfect: () => tone([[523, 0], [659, .1], [784, .2], [1047, .32, .4]]),
+    badge: () => tone([[392, 0], [523, .12], [659, .24], [784, .36], [1047, .5, .6, "square", .08]])
+  };
+
+  // ---------------------------------------------------------------- viking
+  const viking = window.createViking ? window.createViking($("viking-stage"), { confettiHost: document.body }) : null;
+  const say = (text) => { $("viking-message").textContent = text; };
+
+  // ---------------------------------------------------------------- modal
+  let modalViking = null;
+  function openModal({ title, body, art, actions = [{ label: "Continue", cls: "btn" }], viking: withViking, onOpen }) {
+    $("modal-title").textContent = title;
+    const bodyEl = $("modal-body"); bodyEl.replaceChildren();
+    (Array.isArray(body) ? body : [body]).filter(Boolean).forEach((n) => bodyEl.append(typeof n === "string" ? make("p", "", n) : n));
+    const artEl = $("modal-art"); artEl.replaceChildren(); artEl.hidden = !art && !withViking;
+    if (withViking && window.createViking) { modalViking = window.createViking(artEl, { tap: true, idle: false, confettiHost: document.body }); }
+    else if (art) artEl.innerHTML = art;
+    const acts = $("modal-actions"); acts.replaceChildren();
+    actions.forEach((a) => {
+      const b = make("button", a.cls || "btn", a.label); b.type = "button";
+      b.addEventListener("click", () => { closeModal(); a.run?.(); });
+      acts.append(b);
+    });
+    $("modal").hidden = false;
+    acts.firstElementChild?.focus();
+    onOpen?.(modalViking);
+  }
+  function closeModal() { $("modal").hidden = true; modalViking = null; }
+  $("modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeModal(); $("settings").hidden = true; } });
+
+  // queue so several celebrations don't stack on top of each other
+  const queue = [];
+  function celebrateLater(fn) { queue.push(fn); if (queue.length === 1) runQueue(); }
+  function runQueue() {
+    if (!queue.length) return;
+    queue[0]();
+    const wait = setInterval(() => { if ($("modal").hidden) { clearInterval(wait); queue.shift(); setTimeout(runQueue, 250); } }, 200);
+  }
+
+  // ---------------------------------------------------------------- badges art
+  function badgeSVG(b, i) {
+    const [c1, c2] = TIER_COLORS[i % TIER_COLORS.length];
+    const id = `bg${b.days}`;
+    return `<svg viewBox="0 0 86 96" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
+      <path d="M43 3 80 15v30c0 24-17 40-37 48C23 85 6 69 6 45V15z" fill="url(#${id})" stroke="${c2}" stroke-width="3"/>
+      <path d="M43 12 71 21v24c0 19-13 32-28 38C28 77 15 64 15 45V21z" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.5"/>
+      <text x="43" y="52" text-anchor="middle" font-family="Nunito, sans-serif" font-weight="900" font-size="${b.days >= 100 ? 24 : 28}" fill="#fff" stroke="${c2}" stroke-width="1">${b.days}</text>
+      <text x="43" y="66" text-anchor="middle" font-family="Nunito, sans-serif" font-weight="900" font-size="9" fill="#fff" letter-spacing="1">${b.days === 1 ? "DAY" : "DAYS"}</text></svg>`;
+  }
+
+  // ---------------------------------------------------------------- rendering
+  let G = compute();
+
+  function renderTop() {
+    $("stat-streak").textContent = G.streak;
+    $("chip-streak").classList.toggle("dim", !isPerfect(today()));
+    $("stat-points").textContent = G.seasonPoints.toLocaleString();
+    $("stat-freezes").textContent = freezesLeft();
+  }
+
+  function renderToday() {
+    const t = today();
+    $("today-label").textContent = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date());
+    const done = REQUIRED_IDS.filter((id) => isDone(t, id)).length, total = REQUIRED_IDS.length;
+    const frac = done / total;
+    $("ring-fill").setAttribute("stroke-dashoffset", String(263.9 * (1 - frac)));
+    $("ring-text").textContent = `${done}/${total}`;
+    $("nn-bar").style.width = `${frac * 100}%`;
+    const frozen = isFrozen(t), perfect = done === total;
+    $("today-title").textContent = perfect ? "Oath kept!" : frozen ? "Frozen day" : `${total - done} to go`;
+    $("nn-sub").textContent = perfect ? "All done. Your streak is safe today." : frozen ? "Today is frozen, so your streak is safe. Doing them still earns points." : "Complete all of them to keep your streak alive.";
+    $("today-points").querySelector("span").textContent = `${G.todayPoints} pts today`;
+    const useToday = $("use-freeze-today");
+    useToday.hidden = perfect;
+    useToday.innerHTML = frozen ? `${useIcon("i-snow")}Unfreeze today` : `${useIcon("i-snow")}Sick day`;
+
+    const list = $("nn-list"); list.replaceChildren();
+    for (const req of REQUIRED_HABITS) {
+      const habit = state.habits.find((h) => h.id === req.id);
+      const isOn = isDone(t, req.id);
+      const li = make("li");
+      const b = make("button", `quest${isOn ? " done" : ""}`); b.type = "button";
+      b.setAttribute("aria-pressed", String(isOn));
+      b.dataset.id = req.id;
+      const icon = make("span", "q-icon"); icon.innerHTML = svgIcon(QUEST_ICONS[req.icon]);
+      const text = make("span");
+      text.append(make("span", "q-name", habit?.name || req.name));
+      const hs = habitStreak(req.id);
+      text.append(make("span", "q-sub", hs ? `🔥 ${plural(hs, "day")}` : "+10 pts"));
+      const check = make("span", "q-check"); check.innerHTML = useIcon("i-check", "");
+      b.append(icon, text, check);
+      b.addEventListener("click", () => toggleHabit(req.id, b));
+      li.append(b); list.append(li);
+    }
+
+    // extra habits
+    const groups = $("habit-groups"); groups.replaceChildren();
+    const extras = state.habits.filter((h) => !h.locked);
+    if (!extras.length) groups.append(make("p", "empty", "No extra habits yet. Add one above."));
+    for (const cat of ["Health", "Success", "Productivity", "Non-negotiables"]) {
+      const items = extras.filter((h) => h.category === cat);
+      if (!items.length) continue;
+      const g = make("section", "group");
+      const h3 = make("h3"); h3.append(make("span", `tag ${cat}`, cat)); g.append(h3);
+      for (const h of items) {
+        const on = isDone(t, h.id);
+        const row = make("div", `row${on ? " done" : ""}`);
+        const tick = make("button", "tick"); tick.type = "button"; tick.innerHTML = useIcon("i-check", "");
+        tick.setAttribute("aria-pressed", String(on)); tick.setAttribute("aria-label", `Mark ${h.name} done today`);
+        tick.addEventListener("click", () => toggleHabit(h.id, tick));
+        const name = make("div", "row-name"); name.append(make("span", "", h.name));
+        const hs = habitStreak(h.id); name.append(make("small", "", hs ? `🔥 ${plural(hs, "day")} streak` : "+10 pts"));
+        const rm = make("button", "link-btn", "Remove"); rm.type = "button"; rm.setAttribute("aria-label", `Remove ${h.name}`);
+        rm.addEventListener("click", () => { state.habits = state.habits.filter((x) => x.id !== h.id); save(); refresh(); });
+        row.append(tick, name, rm); g.append(row);
+      }
+      groups.append(g);
+    }
+
+    // tasks
+    const tl = $("task-list"); tl.replaceChildren();
+    if (!state.tasks.length) tl.append(make("p", "empty", "No tasks yet."));
+    const order = { High: 0, Medium: 1, Low: 2 };
+    const tasks = [...state.tasks].sort((a, b) => Number(a.completed) - Number(b.completed) || (order[a.priority] ?? 3) - (order[b.priority] ?? 3));
+    if (tasks.length) {
+      const g = make("section", "group");
+      for (const task of tasks) {
+        const row = make("div", `row${task.completed ? " done" : ""}`);
+        const tick = make("button", "tick"); tick.type = "button"; tick.innerHTML = useIcon("i-check", "");
+        tick.setAttribute("aria-pressed", String(Boolean(task.completed))); tick.setAttribute("aria-label", `Mark ${task.name} done`);
+        tick.addEventListener("click", () => { task.completed = !task.completed; if (task.completed) sfx.check(); save(); refresh(); });
+        const name = make("div", "row-name"); name.append(make("span", "", task.name));
+        const meta = make("small"); meta.append(make("span", `prio ${task.priority || "Medium"}`, task.priority || "Medium"), document.createTextNode(` ${task.category || ""}`));
+        name.append(meta);
+        const rm = make("button", "link-btn", "Delete"); rm.type = "button"; rm.setAttribute("aria-label", `Delete ${task.name}`);
+        rm.addEventListener("click", () => { state.tasks = state.tasks.filter((x) => x.id !== task.id); save(); refresh(); });
+        row.append(tick, name, rm); g.append(row);
+      }
+      tl.append(g);
+    }
+    $("task-progress").textContent = state.tasks.filter((x) => !x.completed).length;
+    renderTimeLeft();
+  }
+
+  function renderTimeLeft() {
+    const now = new Date(), end = new Date(now); end.setHours(24, 0, 0, 0);
+    const mins = Math.max(0, Math.round((end - now) / 60000));
+    const pill = $("time-left");
+    const perfect = isPerfect(today()), frozen = isFrozen(today());
+    pill.querySelector("span").textContent = perfect ? "Done for today" : frozen ? "Streak frozen" : `${Math.floor(mins / 60)}h ${mins % 60}m left`;
+    pill.classList.toggle("good", perfect);
+    pill.classList.toggle("warn", !perfect && !frozen && mins < 240);
+  }
+
+  function renderSaga() {
+    $("saga-streak").textContent = G.streak;
+    $("saga-best").textContent = `Best: ${plural(G.best, "day")}`;
+    $("streak-hero").classList.toggle("cold", G.streak === 0);
+    const path = $("saga-path"); path.replaceChildren();
+    const t = today();
+    const next = BADGES.find((b) => b.days > G.streak);
+    const chestOffset = next ? next.days - G.streak - (isPerfect(t) ? 0 : 1) : null;
+    const offsets = [0, 46, 70, 46, 0, -46, -70, -46];
+    let i = 0;
+    for (let k = -6; k <= 7; k++, i++) {
+      const d = addDays(t, k);
+      if (d < state.startDate && k < 0) continue;
+      let cls = "future", label = fmtDay(d, { weekday: "short", day: "numeric" }), inner = "";
+      if (k === 0) { cls = isPerfect(d) ? "today done" : "today"; inner = isPerfect(d) ? useIcon("i-check", "") : String(REQUIRED_IDS.filter((id) => isDone(d, id)).length); label = "Today"; }
+      else if (k < 0) {
+        if (isPerfect(d)) { cls = "done"; inner = useIcon("i-check", ""); }
+        else if (isFrozen(d)) { cls = "frozen"; inner = useIcon("i-snow", ""); }
+        else { cls = "missed"; inner = "✕"; }
+      } else {
+        if (isFrozen(d)) { cls = "frozen"; inner = useIcon("i-snow", ""); }
+        if (chestOffset !== null && k === chestOffset) { cls = "chest"; inner = useIcon("i-chest", ""); label = `${next.name}`; }
+      }
+      const node = make("div", `saga-node ${cls}`);
+      node.style.transform = `translateX(${offsets[i % offsets.length]}px)`;
+      const dot = make("div", "saga-dot"); dot.innerHTML = inner;
+      node.append(dot, make("span", "saga-label", label));
+      path.append(node);
+    }
+    if (chestOffset !== null && chestOffset > 7) path.append(make("p", "sub", `Next badge, ${next.name}, in ${plural(chestOffset, "day")}.`));
+
+    // freezes
+    const year = yearOf(t), left = freezesLeft(year);
+    $("freeze-year").textContent = year;
+    $("freeze-left").textContent = left;
+    const meter = $("freeze-meter"); meter.replaceChildren();
+    for (let n = 0; n < FREEZES_PER_YEAR; n++) meter.append(make("i", n < left ? "" : "used"));
+    $("auto-freeze").checked = state.settings.autoFreeze;
+    const fl = $("freeze-list"); fl.replaceChildren();
+    const upcoming = state.freezes.planned.filter((d) => d >= t).sort();
+    for (const d of upcoming) {
+      const li = make("li"); li.innerHTML = useIcon("i-snow");
+      li.append(document.createTextNode(fmtDay(d, { weekday: "short", month: "short", day: "numeric" })));
+      const rm = make("button", "link-btn", "Cancel"); rm.type = "button";
+      rm.addEventListener("click", () => { state.freezes.planned = state.freezes.planned.filter((x) => x !== d); save(); refresh(); });
+      li.append(rm); fl.append(li);
+    }
+    const start = $("freeze-start"), end = $("freeze-end");
+    start.min = t; end.min = start.value || t;
+  }
+
+  function renderRewards() {
+    $("r-points").textContent = G.seasonPoints.toLocaleString();
+    $("r-badges").textContent = G.earned.length;
+    $("r-best").textContent = G.best;
+    const ms = $("milestones"); ms.replaceChildren();
+    for (const r of REWARDS) {
+      const ready = G.best >= r.days, claimed = state.claims[r.id];
+      const li = make("li", `reward${claimed ? " claimed" : ready ? " ready" : ""}`);
+      const art = make("div", "r-art"); art.innerHTML = svgIcon(REWARD_ART[r.art]);
+      const info = make("div");
+      info.append(make("h3", "", r.name), make("p", "sub", `${r.days}-day streak · ${r.desc}`));
+      const bar = make("div", "bar"); const fill = make("i"); fill.style.width = `${Math.min(100, (G.best / r.days) * 100)}%`; bar.append(fill); info.append(bar);
+      let action;
+      if (claimed) action = make("span", "tag Health", "Claimed");
+      else if (ready) { action = make("button", "btn gold small", "Claim"); action.type = "button"; action.addEventListener("click", () => claimReward(r)); }
+      else action = make("span", "sub", `${r.days - G.best} to go`);
+      li.append(art, info, action); ms.append(li);
+    }
+    const bg = $("badges"); bg.replaceChildren();
+    BADGES.forEach((b, i) => {
+      const earned = G.best >= b.days;
+      const btn = make("button", `badge ${earned ? "earned" : "locked"}`); btn.type = "button";
+      btn.innerHTML = badgeSVG(b, i);
+      btn.append(make("b", "", b.name), make("span", "", earned ? `Earned ${G.badgeDates[b.days] ? fmtDay(G.badgeDates[b.days]) : ""}` : `${b.days - G.best} days to go`));
+      btn.addEventListener("click", () => openModal({ title: b.name, art: badgeSVG(b, i), body: earned ? `You earned this with a ${b.days}-day streak. Skål!` : `Reach a ${b.days}-day streak to unlock it. You're ${b.days - G.best} days away.` }));
+      bg.append(btn);
+    });
+  }
+
+  function renderSeason() {
+    const now = new Date(), year = now.getFullYear(), end = new Date(year + 1, 0, 1);
+    const ms = end - now, days = Math.floor(ms / 864e5), hrs = Math.floor((ms % 864e5) / 36e5), mins = Math.floor((ms % 36e5) / 6e4);
+    $("season-label").textContent = `Season ${year}`;
+    const c = $("season-count"); c.replaceChildren();
+    [[days, "days"], [hrs, "hours"], [mins, "mins"]].forEach(([n, l]) => { const d = make("div"); d.append(make("b", "", n), make("span", "", l)); c.append(d); });
+  }
+
+  function refresh() {
+    G = compute();
+    renderTop(); renderToday(); renderSaga(); renderRewards(); renderSeason(); renderReminder();
+  }
+
+  // ---------------------------------------------------------------- actions
+  function floatText(el, text) {
+    const r = el.getBoundingClientRect();
+    const f = make("div", "floater", text);
+    f.style.left = `${r.left + r.width - 30}px`; f.style.top = `${r.top}px`;
+    document.body.append(f); setTimeout(() => f.remove(), 1000);
+  }
+
+  function toggleHabit(id, el) {
+    const t = today(), wasPerfect = isPerfect(t), before = G;
+    const list = (state.log[t] ||= []);
+    const on = !list.includes(id);
+    if (on) list.push(id); else state.log[t] = list.filter((x) => x !== id);
+    const habit = state.habits.find((h) => h.id === id);
+    if (habit) { habit.streak = habitStreak(id); habit.lastCompletedDate = isDone(t, id) ? t : (habit.lastCompletedDate === t ? null : habit.lastCompletedDate); }
+    save();
+    refresh();
+    void syncLeaderboard();
+
+    if (!on) { sfx.uncheck(); return; }
+    sfx.check();
+    const target = document.querySelector(`.quest[data-id="${id}"]`) || el;
+    if (target) { target.classList.add("pop"); floatText(target, `+${PTS_HABIT}`); }
+
+    const nowPerfect = isPerfect(t);
+    if (nowPerfect && !wasPerfect) {
+      const gained = G.todayPoints;
+      sfx.perfect();
+      say(`Oath kept! ${plural(G.streak, "day")} strong. Skål!`);
+      viking?.celebrate();
+      celebrateLater(() => openModal({
+        title: G.streak > 1 ? `${G.streak}-day streak!` : "Day complete!",
+        viking: true,
+        body: [`All 8 non-negotiables done. +${gained} points today.`, G.streak > 1 ? "Come back tomorrow to keep the fire burning." : "Do it again tomorrow to start your streak."],
+        actions: [{ label: "Keep going", cls: "btn" }],
+        onOpen: (v) => setTimeout(() => v?.celebrate(), 250)
+      }));
+    } else if (REQUIRED_IDS.includes(id)) {
+      const left = REQUIRED_IDS.filter((x) => !isDone(t, x)).length;
+      say(left === 1 ? "One more! Finish strong." : `Nice! ${left} to go.`);
+      viking?.cheer();
+    } else {
+      say("Bonus points! Your Viking approves.");
+      viking?.cheer();
+    }
+
+    // new badges
+    for (const b of G.earned) {
+      if (before.best < b.days && !state.seenBadges.includes(b.days)) {
+        state.seenBadges.push(b.days); save();
+        const i = BADGES.indexOf(b);
+        celebrateLater(() => { sfx.badge(); openModal({ title: "New badge!", art: badgeSVG(b, i), body: [make("h3", "", b.name), `You reached a ${b.days}-day streak. +${PTS_BADGE} bonus points.`], actions: [{ label: "See my badges", cls: "btn gold", run: () => go("rewards") }, { label: "Continue", cls: "btn ghost" }] }); });
+      }
+    }
+    for (const r of REWARDS) {
+      if (before.best < r.days && G.best >= r.days) {
+        celebrateLater(() => openModal({ title: "You earned a reward!", art: svgIcon(REWARD_ART[r.art]), body: [make("h3", "", r.name), r.desc], actions: [{ label: "Claim it", cls: "btn gold", run: () => claimReward(r) }, { label: "Later", cls: "btn ghost" }] }));
+      }
+    }
+  }
+
+  function toggleFreezeToday() {
+    const t = today();
+    if (isFrozen(t)) {
+      state.freezes.planned = state.freezes.planned.filter((d) => d !== t);
+      state.freezes.auto = state.freezes.auto.filter((d) => d !== t);
+      save(); refresh(); say("Today is unfrozen. Let's go!"); return;
+    }
+    if (freezesLeft() < 1) { openModal({ title: "No freezes left", body: "You've used all 30 freeze days this year." }); return; }
+    openModal({
+      title: "Take a sick day?",
+      art: svgIcon('<circle cx="16" cy="16" r="13" fill="#eaf7ff" stroke="#5cc8ff" stroke-width="2"/><use href="#i-snow" x="6" y="6" width="20" height="20"/>'),
+      body: [`This uses 1 of your ${freezesLeft()} freeze days. Your ${plural(G.streak, "day")} streak stays safe.`, "Rest up. The Viking will hold the line."],
+      actions: [{ label: "Freeze today", cls: "btn ice", run: () => { state.freezes.planned.push(t); save(); refresh(); say("Rest up, warrior. Your streak is frozen and safe."); viking?.wave(); } }, { label: "Cancel", cls: "btn ghost" }]
+    });
+  }
+
+  function planFreeze(e) {
+    e.preventDefault();
+    const a = $("freeze-start").value, b = $("freeze-end").value, t = today();
+    if (!a || !b) return;
+    if (b < a) { showNotice("The last day must be on or after the first day."); return; }
+    if (a < t) { showNotice("Planned freezes must start today or later."); return; }
+    const days = [];
+    for (let d = a; d <= b && days.length < 400; d = addDays(d, 1)) if (!isFrozen(d)) days.push(d);
+    const byYear = {};
+    days.forEach((d) => (byYear[yearOf(d)] = (byYear[yearOf(d)] || 0) + 1));
+    const over = Object.entries(byYear).find(([y, n]) => n > freezesLeft(Number(y)));
+    if (over) { showNotice(`That's ${plural(over[1], "day")} in ${over[0]}, but only ${freezesLeft(Number(over[0]))} freeze days are left that year.`); return; }
+    state.freezes.planned.push(...days);
+    save(); refresh();
+    $("freeze-form").reset();
+    say(`Enjoy your time off! ${plural(days.length, "day")} frozen.`);
+    viking?.wave();
+  }
+
+  // ---------------------------------------------------------------- reminders & notifications
+  function reminderDue() {
+    const [h, m] = (state.settings.reminderTime || "19:00").split(":").map(Number);
+    const now = new Date();
+    return state.settings.reminders && (now.getHours() > h || (now.getHours() === h && now.getMinutes() >= m));
+  }
+  function renderReminder() {
+    const t = today(), left = REQUIRED_IDS.filter((id) => !isDone(t, id)).length;
+    const show = left > 0 && !isFrozen(t) && reminderDue();
+    $("reminder-banner").hidden = !show;
+    if (show) $("reminder-text").textContent = G.streak > 0 ? `${plural(left, "non-negotiable")} left. Your ${G.streak}-day streak is on the line!` : `${plural(left, "non-negotiable")} left today.`;
+  }
+  let worriedShown = false;
+  async function checkReminder() {
+    renderTimeLeft(); renderReminder();
+    const t = today();
+    if ($("reminder-banner").hidden) return;
+    if (!worriedShown && viking) { worriedShown = true; viking.worried(); say("Hurry! The day's almost over and your oath isn't done."); }
+    if (state.notified[t]) return;
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    state.notified = { [t]: true }; save();
+    const left = REQUIRED_IDS.filter((id) => !isDone(t, id)).length;
+    const title = G.streak > 0 ? `Your ${G.streak}-day streak is in danger!` : "Your non-negotiables are waiting";
+    const body = `${plural(left, "habit")} left today. Your Viking believes in you.`;
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (reg) await reg.showNotification(title, { body, icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "daily-reminder" });
+      else new Notification(title, { body, icon: "icons/icon-192.png" });
+    } catch (e) { console.warn("Notification failed", e); }
+  }
+  function renderNotifyStatus() {
+    const s = $("notify-status"), btn = $("enable-notifications");
+    if (!("Notification" in window)) { s.textContent = "This browser can't show notifications. Add the app to your home screen first."; btn.hidden = true; return; }
+    if (Notification.permission === "granted") { s.textContent = "Notifications are on for this device."; btn.hidden = true; }
+    else if (Notification.permission === "denied") { s.textContent = "Notifications are blocked. Turn them on in your browser settings."; btn.hidden = true; }
+    else { s.textContent = "A nudge if your non-negotiables aren't done."; btn.hidden = false; }
+  }
+
+  // ---------------------------------------------------------------- supabase: account, leaderboard, rewards, chat
+  let currentUser = null, currentDisplayName = "", hasJoined = false, pointsColumn = true;
+  let claudeConversation = [], claudeSending = false;
+
+  function showNotice(message) { const n = $("notice"); n.textContent = message; n.hidden = false; clearTimeout(showNotice.t); showNotice.t = setTimeout(() => (n.hidden = true), 7000); }
+  const setStatus = (m) => { $("leaderboard-status").textContent = m; };
+
+  function updateAuthUI() {
+    const signedIn = Boolean(currentUser);
+    $("leaderboard-auth-form").hidden = signedIn;
+    $("leaderboard-account").hidden = !signedIn;
+    $("leaderboard-account-label").textContent = currentDisplayName ? `Signed in as ${currentDisplayName}` : "Signed in";
+    $("leaderboard-join").hidden = !signedIn || hasJoined;
+    $("leaderboard-leave").hidden = !signedIn || !hasJoined;
+    refreshChatStatus();
+  }
+
+  const AV_COLORS = ["#ff7a1a", "#2f80ed", "#3fc35b", "#a46bff", "#ff4b4b", "#1fa8a0"];
+  async function loadLeaderboard() {
+    let res = await supabaseClient.from("streak_leaderboard").select(pointsColumn ? "user_id, display_name, streak_days, points, season" : "user_id, display_name, streak_days");
+    if (res.error && pointsColumn) { pointsColumn = false; res = await supabaseClient.from("streak_leaderboard").select("user_id, display_name, streak_days"); }
+    if (res.error) throw res.error;
+    const season = yearOf(today());
+    const rows = res.data.map((r) => ({ ...r, score: pointsColumn ? (r.season === season ? r.points || 0 : 0) : r.streak_days }))
+      .sort((a, b) => b.score - a.score || a.display_name.localeCompare(b.display_name));
+    const unit = pointsColumn ? "pts" : "days";
+    const list = $("leaderboard-list"); list.replaceChildren();
+    const pod = $("podium"); pod.replaceChildren(); pod.hidden = rows.length < 2;
+    if (!rows.length) { list.append(make("li", "", "No one has joined yet. Be the first!")); return; }
+    if (rows.length >= 2) {
+      [[1, "p2"], [0, "p1"], [2, "p3"]].forEach(([i, cls]) => {
+        const r = rows[i]; const p = make("div", `p ${cls}`);
+        if (r) {
+          const av = make("div", "av", (r.display_name || "?").trim().charAt(0).toUpperCase()); av.style.background = AV_COLORS[i % AV_COLORS.length];
+          p.append(av, make("div", "name", r.display_name), make("div", "pts", `${r.score.toLocaleString()} ${unit}`));
+        }
+        p.append(make("div", "block", r ? String(i + 1) : ""));
+        pod.append(p);
+      });
+    }
+    rows.forEach((r, i) => {
+      const li = make("li", r.user_id === currentUser?.id ? "me" : "");
+      li.append(make("span", "n", String(i + 1)), make("span", "who", r.display_name), make("span", "v", `${r.score.toLocaleString()} ${unit}`), make("span", "sub", `🔥${r.streak_days}`));
+      list.append(li);
+    });
+  }
+
+  async function refreshSignedInUser(user) {
+    if (currentUser && currentUser.id !== user.id) clearChat("A different account signed in. Start a new conversation.");
+    const { data, error } = await supabaseClient.from("streak_leaderboard").select("display_name").eq("user_id", user.id).maybeSingle();
+    if (error) throw error;
+    currentUser = user; hasJoined = Boolean(data);
+    currentDisplayName = data?.display_name || user.user_metadata?.display_name?.trim() || "";
+    updateAuthUI();
+    setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
+    await loadLeaderboard();
+  }
+
+  function leaderboardRow(name) {
+    const row = { user_id: currentUser.id, display_name: name, streak_days: G.streak, updated_at: new Date().toISOString() };
+    if (pointsColumn) { row.points = G.seasonPoints; row.season = yearOf(today()); }
+    return row;
+  }
+  async function upsertRow(name) {
+    let { error } = await supabaseClient.from("streak_leaderboard").upsert(leaderboardRow(name), { onConflict: "user_id" });
+    if (error && pointsColumn && /points|season|column/i.test(error.message || "")) {
+      pointsColumn = false;
+      ({ error } = await supabaseClient.from("streak_leaderboard").upsert(leaderboardRow(name), { onConflict: "user_id" }));
+    }
+    if (error) throw error;
+  }
+  async function syncLeaderboard() {
+    if (!supabaseClient || !currentUser || !hasJoined) return;
+    try { await upsertRow(currentDisplayName); await loadLeaderboard(); }
+    catch (e) { console.error(e); showNotice(`Could not update the leaderboard: ${e.message || "unexpected error"}`); }
+  }
+  async function joinLeaderboard() {
+    const input = $("leaderboard-display-name");
+    const name = (input.value.trim() || currentDisplayName).trim();
+    if (!name) { go("ranks"); showNotice("Enter a display name first."); input.focus(); return; }
+    try {
+      await upsertRow(name);
+      currentDisplayName = name; hasJoined = true; updateAuthUI();
+      setStatus("You joined! Only your display name and score are shown."); await loadLeaderboard();
+    } catch (e) { showNotice(`Could not join: ${e.message || "unexpected error"}`); }
+  }
+  async function leaveLeaderboard() {
+    try {
+      const { error } = await supabaseClient.from("streak_leaderboard").delete().eq("user_id", currentUser.id);
+      if (error) throw error;
+      hasJoined = false; updateAuthUI(); setStatus("You stopped sharing your score."); await loadLeaderboard();
+    } catch (e) { showNotice(`Could not leave: ${e.message || "unexpected error"}`); }
+  }
+  async function signUp() {
+    const name = $("leaderboard-display-name").value.trim(), email = $("leaderboard-email").value.trim(), password = $("leaderboard-password").value;
+    if (!email || password.length < 8) return showNotice("Enter a valid email and a password of at least 8 characters.");
+    if (!name) return showNotice("Choose a display name first.");
+    try {
+      const { data, error } = await supabaseClient.auth.signUp({ email, password, options: { data: { display_name: name } } });
+      if (error) throw error;
+      if (data.session) { await refreshSignedInUser(data.user); setStatus("Account created! Join the leaderboard when you're ready."); }
+      else setStatus("Account created. Check your email to confirm it, then sign in here.");
+    } catch (e) { showNotice(`Could not create your account: ${e.message || "unexpected error"}`); }
+  }
+  async function signIn() {
+    const email = $("leaderboard-email").value.trim(), password = $("leaderboard-password").value;
+    if (!email || !password) return showNotice("Enter your email and password.");
+    try {
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      await refreshSignedInUser(data.user);
+    } catch (e) { showNotice(`Could not sign in: ${e.message || "unexpected error"}`); }
+  }
+  async function signOut() {
+    try {
+      const { error } = await supabaseClient.auth.signOut();
+      if (error) throw error;
+      currentUser = null; currentDisplayName = ""; hasJoined = false; clearChat(); updateAuthUI();
+      setStatus("You're signed out."); $("leaderboard-list").replaceChildren(make("li", "", "Sign in to see the leaderboard.")); $("podium").hidden = true;
+    } catch (e) { showNotice(`Could not sign out: ${e.message || "unexpected error"}`); }
+  }
+  async function initAccount() {
+    if (!supabaseClient) {
+      const w = $("leaderboard-config-warning"); w.textContent = "The leaderboard isn't connected right now."; w.hidden = false;
+      $("leaderboard-signup").disabled = true; $("leaderboard-signin").disabled = true; refreshChatStatus(); return;
+    }
+    $("leaderboard-auth-form").addEventListener("submit", (e) => { e.preventDefault(); signIn(); });
+    $("leaderboard-signup").addEventListener("click", signUp);
+    $("leaderboard-signin").addEventListener("click", signIn);
+    $("leaderboard-join").addEventListener("click", joinLeaderboard);
+    $("leaderboard-leave").addEventListener("click", leaveLeaderboard);
+    $("leaderboard-signout").addEventListener("click", signOut);
+    try {
+      const { data, error } = await supabaseClient.auth.getSession();
+      if (error) throw error;
+      if (data.session) await refreshSignedInUser(data.session.user);
+      else { setStatus("Create an account to join the leaderboard and chat with your coach."); refreshChatStatus(); }
+    } catch (e) { console.error(e); setStatus("Couldn't reach the leaderboard. You can keep tracking; it will sync later."); }
+  }
+
+  async function claimReward(r) {
+    if (state.claims[r.id]) return;
+    if (!currentUser) {
+      openModal({ title: "Sign in to claim", body: "Create a free account so we know where to send your reward.", actions: [{ label: "Go to account", cls: "btn", run: () => go("ranks") }, { label: "Later", cls: "btn ghost" }] });
+      return;
+    }
+    try {
+      const { error } = await supabaseClient.from("reward_claims").insert({ user_id: currentUser.id, reward: r.id, streak_days: G.best });
+      if (error && !/duplicate|unique/i.test(error.message || "")) throw error;
+      state.claims[r.id] = today(); save(); refresh();
+      openModal({ title: "Claimed!", art: svgIcon(REWARD_ART[r.art]), body: r.id === "shoutout" ? "Watch for your shout-out this week. Legend!" : "We'll email you soon to get your shipping address." });
+    } catch (e) {
+      console.error(e);
+      openModal({ title: "Almost there", body: "Reward claiming opens very soon. Your reward is saved and waiting for you." });
+    }
+  }
+
+  // chat
+  function refreshChatStatus() {
+    const st = $("claude-chat-status");
+    st.textContent = !supabaseClient ? "Chat isn't connected right now." : !currentUser ? "Sign in on the Ranks tab to chat." : "Ready. Your conversation stays in this tab.";
+    const log = $("claude-chat-log");
+    if (!claudeConversation.length && log.children.length === 1) log.firstElementChild.textContent = currentUser ? "Ask your coach anything." : "Sign in to start a conversation.";
+    updateChatControls();
+  }
+  function updateChatControls() {
+    const input = $("claude-chat-input"), send = $("claude-chat-send");
+    const can = Boolean(supabaseClient && currentUser) && !claudeSending;
+    input.disabled = !can; send.disabled = !can || !input.value.trim();
+    $("claude-model-selector").disabled = claudeSending;
+  }
+  function appendMsg(role, content) {
+    const log = $("claude-chat-log");
+    if (!claudeConversation.length && log.children.length === 1 && log.firstElementChild.tagName === "P") log.replaceChildren();
+    const m = make("div", `msg ${role}`); m.append(make("small", "", role === "user" ? "You" : "Coach"), document.createTextNode(content));
+    log.append(m); log.scrollTop = log.scrollHeight; return m;
+  }
+  function clearChat(msg = "Sign in to start a conversation.") { claudeConversation = []; $("claude-chat-log").replaceChildren(make("p", "sub", msg)); }
+  async function chatError(error) {
+    if (error?.context instanceof Response) { try { const b = await error.context.clone().json(); if (typeof b.error === "string") return b.error; } catch { /* ignore */ } }
+    return error?.message || "Unexpected error while contacting your coach.";
+  }
+  async function sendChat() {
+    if (!supabaseClient || !currentUser || claudeSending) return;
+    const input = $("claude-chat-input"), content = input.value.trim();
+    if (!content) return;
+    const messages = [...claudeConversation.slice(-18), { role: "user", content }];
+    const bubble = appendMsg("user", content);
+    claudeSending = true; $("claude-chat-status").textContent = "Your coach is thinking..."; updateChatControls();
+    try {
+      const { data, error } = await supabaseClient.functions.invoke("claude-chat", { body: { model: $("claude-model-selector").value, messages } });
+      if (error) throw error;
+      if (typeof data?.reply !== "string" || !data.reply.trim()) throw new Error("Your coach returned an empty reply.");
+      claudeConversation = [...messages, { role: "assistant", content: data.reply }];
+      appendMsg("assistant", data.reply); input.value = "";
+      $("claude-chat-status").textContent = Number.isInteger(data.remaining) ? `${data.remaining} messages left today.` : "Ready.";
+    } catch (e) {
+      bubble.remove();
+      if (!$("claude-chat-log").children.length) $("claude-chat-log").append(make("p", "sub", "Your message wasn't sent. It's still in the box."));
+      $("claude-chat-status").textContent = await chatError(e);
+    } finally { claudeSending = false; updateChatControls(); }
+  }
+  function initChat() {
+    const sel = $("claude-model-selector");
+    try { const saved = localStorage.getItem(CLAUDE_MODEL_STORAGE_KEY); if ([...sel.options].some((o) => o.value === saved)) sel.value = saved; } catch { /* ignore */ }
+    sel.addEventListener("change", () => { try { localStorage.setItem(CLAUDE_MODEL_STORAGE_KEY, sel.value); $("claude-model-status").textContent = "Saved in this browser."; } catch { /* ignore */ } });
+    $("claude-chat-form").addEventListener("submit", (e) => { e.preventDefault(); void sendChat(); });
+    $("claude-chat-input").addEventListener("input", updateChatControls);
+    refreshChatStatus();
+  }
+
+  // ---------------------------------------------------------------- routing
+  const VIEWS = ["today", "saga", "rewards", "ranks", "coach"];
+  function go(view) { if (location.hash !== `#${view}`) location.hash = view; else route(); }
+  function route() {
+    const h = location.hash.slice(1);
+    const view = VIEWS.includes(h) ? h : "today";
+    document.querySelectorAll("main > .view").forEach((v) => (v.hidden = v.dataset.view !== view));
+    document.querySelectorAll(".tab").forEach((t) => (t.dataset.view === view ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
+    if (VIEWS.includes(h)) window.scrollTo({ top: 0 });
+    else if (h) document.getElementById(h)?.scrollIntoView({ behavior: "smooth" });
+  }
+  window.addEventListener("hashchange", route);
+
+  // ---------------------------------------------------------------- wiring
+  $("habit-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = $("habit-name"), name = input.value.trim();
+    if (!name) return;
+    state.habits.push({ id: `${Date.now()}-${Math.random().toString(16).slice(2)}`, name, category: $("habit-category").value, streak: 0, lastCompletedDate: null });
+    input.value = ""; save(); refresh(); input.focus();
+  });
+  $("task-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = $("task-name"), name = input.value.trim();
+    if (!name) return;
+    state.tasks.push({ id: `${Date.now()}-${Math.random().toString(16).slice(2)}`, name, priority: $("task-priority").value, category: $("task-category").value, completed: false });
+    input.value = ""; save(); refresh(); input.focus();
+  });
+  $("use-freeze-today").addEventListener("click", toggleFreezeToday);
+  $("freeze-form").addEventListener("submit", planFreeze);
+  $("freeze-start").addEventListener("change", () => { $("freeze-end").min = $("freeze-start").value; if (!$("freeze-end").value || $("freeze-end").value < $("freeze-start").value) $("freeze-end").value = $("freeze-start").value; });
+  $("auto-freeze").addEventListener("change", (e) => { state.settings.autoFreeze = e.target.checked; save(); });
+
+  $("open-settings").addEventListener("click", () => {
+    $("reminders-on").checked = state.settings.reminders; $("reminder-time").value = state.settings.reminderTime; $("sound-on").checked = state.settings.sound;
+    renderNotifyStatus(); $("settings").hidden = false; $("close-settings").focus();
+  });
+  $("close-settings").addEventListener("click", () => ($("settings").hidden = true));
+  $("settings").addEventListener("click", (e) => { if (e.target.id === "settings") $("settings").hidden = true; });
+  $("reminders-on").addEventListener("change", (e) => { state.settings.reminders = e.target.checked; save(); renderReminder(); });
+  $("reminder-time").addEventListener("change", (e) => { state.settings.reminderTime = e.target.value || "19:00"; save(); renderReminder(); });
+  $("sound-on").addEventListener("change", (e) => { state.settings.sound = e.target.checked; save(); });
+  $("enable-notifications").addEventListener("click", async () => {
+    try { const p = await Notification.requestPermission(); if (p === "granted") { state.settings.reminders = true; $("reminders-on").checked = true; save(); } }
+    catch (e) { console.warn(e); }
+    renderNotifyStatus();
+  });
+
+  // ---------------------------------------------------------------- start
+  const frozeNow = autoFreeze();
+  route();
+  refresh();
+  initChat();
+  void initAccount();
+
+  // greeting / mood on open
+  {
+    const t = today(), y = addDays(t, -1);
+    const slipped = !isPerfect(y) && !isFrozen(y) && (compute().streakAt[addDays(t, -2)] || 0) > 0 && G.streak === 0;
+    if (frozeNow) {
+      say(`I used ${plural(frozeNow.days, "freeze day")} to protect your ${frozeNow.streak}-day streak. Back at it!`);
+      celebrateLater(() => openModal({ title: "Streak saved!", art: svgIcon('<circle cx="16" cy="16" r="13" fill="#eaf7ff" stroke="#5cc8ff" stroke-width="2"/><use href="#i-snow" x="6" y="6" width="20" height="20"/>'), body: [`You missed ${plural(frozeNow.days, "day")}, so your Viking used ${plural(frozeNow.days, "freeze day")}.`, `Your ${frozeNow.streak}-day streak is safe. ${freezesLeft()} freezes left this year.`] }));
+      setTimeout(() => viking?.wave(), 900);
+    } else if (slipped) {
+      say("Your streak slipped... but every legend has a comeback. Start a fresh one today!");
+      setTimeout(() => viking?.sadness(), 900);
+    } else if (isPerfect(t)) {
+      say(`Oath kept today. ${plural(G.streak, "day")} strong!`);
+    } else {
+      const left = REQUIRED_IDS.filter((id) => !isDone(t, id)).length;
+      say(G.streak > 0 ? `Day ${G.streak + 1} awaits! ${left} non-negotiables to go.` : `Skål! Tap your ${left} non-negotiables to start your streak.`);
+      setTimeout(() => viking?.wave(), 900);
+    }
+  }
+
+  setInterval(() => {
+    if (today() !== renderTimeLeft.day) { renderTimeLeft.day = today(); autoFreeze(); refresh(); }
+    void checkReminder();
+  }, 30000);
+  renderTimeLeft.day = today();
+  setTimeout(checkReminder, 3000);
+  setInterval(renderSeason, 60000);
+
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch((e) => console.warn("SW", e));
+
+  window.nn = { state: () => state, compute, today, refresh };
+})();

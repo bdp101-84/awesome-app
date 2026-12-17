@@ -2,47 +2,299 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Non Negotiable Habit Tracker</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <style>
-    body {
-      background:
-        radial-gradient(ellipse at top left, rgba(196, 181, 253, .18), transparent 35%),
-        #f8fafc;
-    }
-    input, select, button { font: inherit; }
-    .habit-check, .task-check { accent-color: #7c3aed; }
-    .viking-stage { position: relative; cursor: pointer; touch-action: manipulation; }
-    .viking-stage svg { display: block; overflow: visible; }
-    .vk-bit { position: absolute; left: 50%; top: 40%; pointer-events: none; z-index: 5; }
-  </style>
+  <meta name="description" content="Keep your daily non-negotiables, build a streak, earn badges and rewards, and climb the yearly leaderboard with your Viking.">
+  <meta name="theme-color" content="#0f1b3d">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Non Negotiable">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
 </head>
-<body class="min-h-screen text-slate-800">
-  <main class="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-12">
-    <header class="mb-9 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <p class="mb-2 text-sm font-semibold uppercase tracking-[.2em] text-violet-600">Your personal dashboard</p>
-        <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">Non Negotiable Habit Tracker</h1>
-        <p class="mt-2 text-slate-500">Track daily habits, build streaks, and keep moving forward.</p>
-      </div>
-      <div class="rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-sm">
-        <p class="text-xs font-medium uppercase tracking-wide text-slate-400">Today</p>
-        <p id="today-label" class="mt-1 font-semibold"></p>
-      </div>
-    </header>
+<body>
+  <!-- icon sprite -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 2c1 3.5 5 5.5 5 10.5A5 5 0 0 1 12 22a5 5 0 0 1-5-5c0-2.6 1.4-4 2.4-5.2.3 1.6 1 2.6 2.1 3.1-.4-3.2.4-6.3 1.5-8.4V2z" fill="#ff7a1a"/><path d="M12 13c1.2 1.4 2.6 2.4 2.6 4.4A2.6 2.6 0 0 1 12 20a2.6 2.6 0 0 1-2.6-2.6c0-1.4.8-2.3 1.6-3 .2.8.6 1.3 1 1.6V13z" fill="#ffc21a"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.6L13.5 2z" fill="#ffc21a" stroke="#d99a00" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+    <symbol id="i-snow" viewBox="0 0 24 24"><g stroke="#2a9fd8" stroke-width="2.4" stroke-linecap="round" fill="none"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7"/><path d="m9 3.5 3 2.5 3-2.5M9 20.5l3-2.5 3 2.5"/></g></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 2-.1-.6 2-1.6-2-3.4-2.4.9a8 8 0 0 0-1.9-1.1L15.6 2h-4l-.4 2.6a8 8 0 0 0-1.9 1.1L6.9 4.8l-2 3.4 2 1.6a8 8 0 0 0 0 2.2l-2 1.6 2 3.4 2.4-.9c.6.5 1.2.8 1.9 1.1l.4 2.6h4l.4-2.6c.7-.3 1.3-.6 1.9-1.1l2.4.9 2-3.4-2-1.6.1-1.6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-home" viewBox="0 0 32 32"><path d="M5 15 16 5l11 10v12a1 1 0 0 1-1 1h-6v-8h-8v8H6a1 1 0 0 1-1-1z" fill="#ff7a1a" stroke="#d65a00" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-map" viewBox="0 0 32 32"><path d="m4 8 8-3 8 3 8-3v19l-8 3-8-3-8 3z" fill="#3fc35b" stroke="#2a9a42" stroke-width="2" stroke-linejoin="round"/><path d="M12 5v19M20 8v19" stroke="#2a9a42" stroke-width="2"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 32 32"><path d="M9 4h14v6a7 7 0 0 1-14 0z" fill="#ffc21a" stroke="#d99a00" stroke-width="2"/><path d="M9 6H4c0 4 2 6 5 6M23 6h5c0 4-2 6-5 6" fill="none" stroke="#d99a00" stroke-width="2"/><path d="M13 17h6l1 6h-8z" fill="#ffc21a" stroke="#d99a00" stroke-width="2"/><rect x="9" y="23" width="14" height="5" rx="2" fill="#a46bff" stroke="#7a45d6" stroke-width="2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 32 32"><path d="M16 3 27 7v8c0 7-5 12-11 14C10 27 5 22 5 15V7z" fill="#2f80ed" stroke="#1f5fbf" stroke-width="2" stroke-linejoin="round"/><path d="M16 9v15M10 15h12" stroke="#fff" stroke-width="3" stroke-linecap="round"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 32 32"><path d="M5 7a3 3 0 0 1 3-3h16a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H14l-6 5v-5a3 3 0 0 1-3-3z" fill="#a46bff" stroke="#7a45d6" stroke-width="2" stroke-linejoin="round"/><circle cx="11" cy="13" r="2" fill="#fff"/><circle cx="16" cy="13" r="2" fill="#fff"/><circle cx="21" cy="13" r="2" fill="#fff"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-chest" viewBox="0 0 32 32"><rect x="4" y="12" width="24" height="15" rx="3" fill="#ffc21a" stroke="#8a4b20" stroke-width="2"/><path d="M4 15a12 6 0 0 1 24 0" fill="#e0a800" stroke="#8a4b20" stroke-width="2"/><rect x="13" y="14" width="6" height="7" rx="2" fill="#fff" stroke="#8a4b20" stroke-width="2"/></symbol>
+  </svg>
 
-    <div id="notice" class="mb-6 hidden rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status"></div>
+  <header class="topbar">
+    <a class="brand" href="#today" aria-label="Non Negotiable home">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M9 20c-5-1-7-6-6-12 2 3 4 5 7 5z" fill="#fff1d6" stroke="#d8c39a" stroke-width="1.5"/><path d="M31 20c5-1 7-6 6-12-2 3-4 5-7 5z" fill="#fff1d6" stroke="#d8c39a" stroke-width="1.5"/><path d="M8 24C8 13 13 8 20 8s12 5 12 16z" fill="#a9b4c2" stroke="#7d8999" stroke-width="2"/><rect x="6" y="22" width="28" height="6" rx="3" fill="#7d8999"/><rect x="18" y="22" width="4" height="10" rx="2" fill="#5e6b7c"/></svg>
+      <span class="brand-name">Non Negotiable</span>
+    </a>
+    <div class="chips">
+      <a class="chip streak" href="#saga" id="chip-streak" title="Day streak"><svg class="icon"><use href="#i-flame"/></svg><b id="stat-streak">0</b></a>
+      <a class="chip points" href="#rewards" title="Points"><svg class="icon"><use href="#i-bolt"/></svg><b id="stat-points">0</b></a>
+      <a class="chip freeze" href="#saga" title="Freeze days left this year"><svg class="icon"><use href="#i-snow"/></svg><b id="stat-freezes">30</b></a>
+    </div>
+    <button class="icon-btn" id="open-settings" type="button" aria-label="Settings"><svg class="icon"><use href="#i-gear"/></svg></button>
+  </header>
 
-    <section class="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="claude-model-heading">
-      <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,280px)] sm:items-center">
-        <div>
-          <h2 id="claude-model-heading" class="font-bold">Claude model preference</h2>
-          <p class="mt-1 text-sm text-slate-500">Choose which Claude model answers in chat. The API key stays on the secure server.</p>
+  <nav class="tabs" aria-label="Sections">
+    <a class="tab" href="#today" data-view="today"><svg class="icon"><use href="#i-home"/></svg>Today</a>
+    <a class="tab" href="#saga" data-view="saga"><svg class="icon"><use href="#i-map"/></svg>Saga</a>
+    <a class="tab" href="#rewards" data-view="rewards"><svg class="icon"><use href="#i-shield"/></svg>Rewards</a>
+    <a class="tab" href="#ranks" data-view="ranks"><svg class="icon"><use href="#i-trophy"/></svg>Ranks</a>
+    <a class="tab" href="#coach" data-view="coach"><svg class="icon"><use href="#i-chat"/></svg>Coach</a>
+  </nav>
+
+  <main>
+    <!-- ================= TODAY ================= -->
+    <section id="view-today" class="view" data-view="today">
+      <div class="hero">
+        <div class="aurora"></div>
+        <svg class="mountains" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 300V170l120-90 90 60 130-110 120 100 80-50 140 120 110-80 150 110 120-70 140 90V300z" fill="#21407a" opacity=".85"/>
+          <path d="M340 30l-40 35 30-5 20 20 15-30zM900 90l-35 30 25-4 18 16 12-26z" fill="#e9f2ff" opacity=".8"/>
+          <path d="M0 300V230l160-70 140 60 170-90 130 80 160-60 150 70 150-50 140 60V300z" fill="#2c5698"/>
+          <path d="M0 300v-30c200-30 400-20 600-10s400 10 600-10v50z" fill="#f3f6fb"/>
+        </svg>
+        <div class="hero-inner">
+          <div class="stage-wrap">
+            <div id="viking-stage" class="viking-stage" title="Tap your Viking"></div>
+            <p id="viking-message" class="bubble" aria-live="polite">Skål! Let's keep today's oath.</p>
+          </div>
+          <div class="today-card">
+            <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+              <circle class="ring-track" cx="50" cy="50" r="42" fill="none" stroke-width="12"/>
+              <circle id="ring-fill" class="ring-fill" cx="50" cy="50" r="42" fill="none" stroke-width="12" stroke-linecap="round" transform="rotate(-90 50 50)" stroke-dasharray="263.9" stroke-dashoffset="263.9"/>
+              <text id="ring-text" class="ring-text" x="50" y="58" text-anchor="middle">0/8</text>
+            </svg>
+            <div>
+              <p class="kicker" style="color:#cfe0ff" id="today-label"></p>
+              <h1 class="today-title" id="today-title">Today's oath</h1>
+              <div class="today-meta">
+                <span class="pill" id="time-left"><svg class="icon"><use href="#i-clock"/></svg><span></span></span>
+                <span class="pill" id="today-points"><svg class="icon"><use href="#i-bolt"/></svg><span>0 pts today</span></span>
+              </div>
+            </div>
+          </div>
         </div>
+      </div>
+
+      <div class="wrap">
+        <div id="notice" class="notice" role="status" hidden></div>
+        <div id="reminder-banner" class="banner" hidden>
+          <svg class="icon"><use href="#i-bell"/></svg>
+          <span id="reminder-text"></span>
+          <a class="btn small" href="#nn-heading">Finish now</a>
+        </div>
+
+        <div class="grid-2">
+          <section class="panel" aria-labelledby="nn-heading">
+            <div class="panel-head">
+              <div>
+                <h2 id="nn-heading">Today's non-negotiables</h2>
+                <p class="sub" id="nn-sub">Complete all of them to keep your streak alive.</p>
+              </div>
+              <button class="btn ice small" id="use-freeze-today" type="button"><svg class="icon"><use href="#i-snow"/></svg>Sick day</button>
+            </div>
+            <div class="bar" aria-hidden="true"><i id="nn-bar"></i></div>
+            <ul id="nn-list" class="quests"></ul>
+          </section>
+
+          <div>
+            <section class="panel" aria-labelledby="habits-heading">
+              <div class="panel-head">
+                <div>
+                  <h2 id="habits-heading">Your extra habits</h2>
+                  <p class="sub">Bonus points. They don't affect your streak.</p>
+                </div>
+              </div>
+              <form id="habit-form" class="add-row">
+                <label class="sr-only" for="habit-name">Habit name</label>
+                <input id="habit-name" class="field" required maxlength="80" placeholder="Add a habit, e.g. Take a walk">
+                <label class="sr-only" for="habit-category">Habit category</label>
+                <select id="habit-category" class="field">
+                  <option>Health</option>
+                  <option>Success</option>
+                  <option>Productivity</option>
+                </select>
+                <button class="btn blue">Add</button>
+              </form>
+              <div id="habit-groups" class="groups"></div>
+            </section>
+
+            <section class="panel" aria-labelledby="tasks-heading">
+              <div class="panel-head">
+                <div>
+                  <h2 id="tasks-heading">One-time tasks</h2>
+                  <p class="sub"><span id="task-progress">0</span> open</p>
+                </div>
+              </div>
+              <form id="task-form" class="add-row tasks">
+                <label class="sr-only" for="task-name">Task name</label>
+                <input id="task-name" class="field" required maxlength="120" placeholder="Add a task">
+                <label class="sr-only" for="task-priority">Task priority</label>
+                <select id="task-priority" class="field">
+                  <option value="Low">Low</option>
+                  <option value="Medium" selected>Medium</option>
+                  <option value="High">High</option>
+                </select>
+                <label class="sr-only" for="task-category">Task category</label>
+                <select id="task-category" class="field">
+                  <option>Health</option>
+                  <option>Success</option>
+                  <option>Productivity</option>
+                  <option>Non-negotiables</option>
+                </select>
+                <button class="btn blue">Add</button>
+              </form>
+              <div id="task-list" class="groups" style="grid-template-columns:minmax(0,1fr)"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SAGA ================= -->
+    <section id="view-saga" class="view wrap" data-view="saga" hidden>
+      <div class="streak-hero" id="streak-hero">
+        <svg class="flame" aria-hidden="true"><use href="#i-flame"/></svg>
         <div>
-          <label for="claude-model-selector" class="mb-1 block text-sm font-medium">Model</label>
-          <select id="claude-model-selector" class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
+          <div class="big" id="saga-streak">0</div>
+          <p style="font-weight:900;font-size:18px">day streak</p>
+          <p style="font-weight:800;opacity:.9" id="saga-best">Best: 0 days</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <section class="panel" aria-labelledby="saga-heading">
+          <div class="panel-head">
+            <div>
+              <h2 id="saga-heading">Your saga</h2>
+              <p class="sub">Gold = all non-negotiables done. Blue = frozen. The purple chest is your next badge.</p>
+            </div>
+          </div>
+          <div id="saga-path" class="saga"></div>
+        </section>
+        <section class="panel" aria-labelledby="freeze-heading">
+          <h2 id="freeze-heading">Streak freezes</h2>
+          <p class="sub" style="margin-top:4px">Sick or on vacation? Freeze a day and your streak stays safe. You get <b>30 freeze days</b> every year.</p>
+          <div class="freeze-meter" id="freeze-meter" aria-hidden="true"></div>
+          <p style="font-weight:900"><span id="freeze-left">30</span> of 30 left in <span id="freeze-year"></span></p>
+          <label class="switch" style="margin-top:10px">
+            <span>Auto-freeze if I miss a day<br><small class="sub">Uses a freeze day only when it saves your streak.</small></span>
+            <input type="checkbox" id="auto-freeze">
+          </label>
+          <h3 style="margin-top:14px">Plan time off</h3>
+          <form id="freeze-form">
+            <div class="date-row">
+              <div><label class="lbl" for="freeze-start">First day</label><input class="field" type="date" id="freeze-start" required></div>
+              <div><label class="lbl" for="freeze-end">Last day</label><input class="field" type="date" id="freeze-end" required></div>
+            </div>
+            <button class="btn ice block" style="margin-top:12px"><svg class="icon"><use href="#i-snow"/></svg>Freeze these days</button>
+          </form>
+          <ul class="freeze-list" id="freeze-list"></ul>
+        </section>
+      </div>
+    </section>
+
+    <!-- ================= REWARDS ================= -->
+    <section id="view-rewards" class="view wrap" data-view="rewards" hidden>
+      <section class="panel">
+        <div class="stat-row">
+          <div class="stat"><b id="r-points">0</b><span>points this year</span></div>
+          <div class="stat"><b id="r-badges">0</b><span>badges</span></div>
+          <div class="stat"><b id="r-best">0</b><span>best streak</span></div>
+        </div>
+        <p class="sub" style="margin-top:12px">+10 per habit · +50 for a complete day · up to +150 more for a long streak · +250 for every new badge</p>
+      </section>
+      <section class="panel" aria-labelledby="milestones-heading">
+        <h2 id="milestones-heading">Viking rewards</h2>
+        <p class="sub" style="margin:4px 0 12px">Real rewards for real streaks.</p>
+        <ul class="track" id="milestones"></ul>
+      </section>
+      <section class="panel" aria-labelledby="badges-heading">
+        <h2 id="badges-heading">Badges</h2>
+        <p class="sub" style="margin:4px 0 12px">A new badge every 30 days of streak.</p>
+        <div class="badges" id="badges"></div>
+      </section>
+    </section>
+
+    <!-- ================= RANKS ================= -->
+    <section id="view-ranks" class="view wrap" data-view="ranks" hidden>
+      <div class="prize">
+        <p class="kicker" style="color:#ffe08a" id="season-label">Season</p>
+        <h2>Year-end grand prize</h2>
+        <p style="font-weight:800;opacity:.9;max-width:520px;margin-top:6px">The Viking with the most points on December 31 wins the grand prize.</p>
+        <div class="count" id="season-count"></div>
+        <svg class="trophy" aria-hidden="true"><use href="#i-trophy"/></svg>
+      </div>
+      <div class="grid-2">
+        <section class="panel" aria-labelledby="leaderboard-heading">
+          <h2 id="leaderboard-heading">Leaderboard</h2>
+          <p class="sub" style="margin:4px 0 10px">Ranked by points this season.</p>
+          <div id="leaderboard-config-warning" class="notice" hidden></div>
+          <div id="podium" class="podium" hidden></div>
+          <ol id="leaderboard-list" class="ranks" aria-label="Rankings">
+            <li>The leaderboard appears after you sign in.</li>
+          </ol>
+        </section>
+        <section class="panel" aria-labelledby="account-heading">
+          <h2 id="account-heading">Your account</h2>
+          <form id="leaderboard-auth-form">
+            <label class="lbl" for="leaderboard-display-name">Display name <span class="sub">(shown on the leaderboard)</span></label>
+            <input id="leaderboard-display-name" class="field" maxlength="32" autocomplete="nickname" placeholder="Ragnar">
+            <label class="lbl" for="leaderboard-email">Email</label>
+            <input id="leaderboard-email" class="field" type="email" required autocomplete="email" placeholder="you@example.com">
+            <label class="lbl" for="leaderboard-password">Password</label>
+            <input id="leaderboard-password" class="field" type="password" required minlength="8" autocomplete="current-password" placeholder="At least 8 characters">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+              <button id="leaderboard-signup" type="button" class="btn">Create account</button>
+              <button id="leaderboard-signin" type="button" class="btn ghost">Sign in</button>
+            </div>
+          </form>
+          <div id="leaderboard-account" hidden>
+            <p id="leaderboard-account-label" style="font-weight:900;font-size:18px"></p>
+            <p class="sub">Your email is never shown.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+              <button id="leaderboard-join" type="button" class="btn gold">Join the leaderboard</button>
+              <button id="leaderboard-leave" type="button" class="btn ghost" hidden>Stop sharing</button>
+              <button id="leaderboard-signout" type="button" class="btn ghost">Sign out</button>
+            </div>
+          </div>
+          <p id="leaderboard-status" class="sub" style="margin-top:12px" aria-live="polite"></p>
+        </section>
+      </div>
+    </section>
+
+    <!-- ================= COACH ================= -->
+    <section id="view-coach" class="view wrap" data-view="coach" hidden>
+      <section class="panel" aria-labelledby="claude-chat-heading">
+        <h2 id="claude-chat-heading">Your Viking coach</h2>
+        <p class="sub" style="margin:4px 0 12px">Ask for motivation, plans, or help sticking to your habits. Sign in on the Ranks tab to chat. Only what you type is sent; your habits are not.</p>
+        <div id="claude-chat-log" class="chat-log" role="log" aria-live="polite" aria-relevant="additions">
+          <p class="sub">Sign in to start a conversation.</p>
+        </div>
+        <form id="claude-chat-form">
+          <label for="claude-chat-input" class="sr-only">Message your coach</label>
+          <textarea id="claude-chat-input" class="field" rows="3" maxlength="4000" required disabled placeholder="How do I wake up earlier?"></textarea>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:10px">
+            <p id="claude-chat-status" class="sub" role="status" aria-live="polite"></p>
+            <button id="claude-chat-send" type="submit" class="btn blue" disabled>Send</button>
+          </div>
+        </form>
+        <details class="more">
+          <summary>Coach model</summary>
+          <label for="claude-model-selector" class="lbl">Model</label>
+          <select id="claude-model-selector" class="field">
             <optgroup label="Latest models">
               <option value="claude-opus-5-5" selected>Claude Opus 5.5 — recommended</option>
               <option value="claude-fable-5-2">Claude Fable 5.2</option>
@@ -67,1233 +319,48 @@
               <option value="claude-haiku-4-5">Claude Haiku 4.5</option>
             </optgroup>
           </select>
-          <p id="claude-model-status" class="mt-2 text-xs text-slate-500" role="status" aria-live="polite">Model choice is saved in this browser.</p>
-        </div>
-      </div>
-    </section>
-
-    <section class="mb-10 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="claude-chat-heading">
-      <div class="mb-4">
-        <h2 id="claude-chat-heading" class="text-xl font-bold">Chat with Claude</h2>
-        <p class="mt-1 text-sm text-slate-500">Sign in with your account below to chat. Only the messages you send go to Anthropic through the secure server function; your habit and task lists are not included. Conversation history stays in this tab and clears when you reload.</p>
-      </div>
-      <div id="claude-chat-log" class="mb-4 max-h-96 space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-4" role="log" aria-live="polite" aria-relevant="additions">
-        <p class="text-sm text-slate-500">Sign in below to start a conversation.</p>
-      </div>
-      <form id="claude-chat-form" class="space-y-3">
-        <label for="claude-chat-input" class="sr-only">Message Claude</label>
-        <textarea id="claude-chat-input" rows="3" maxlength="4000" required disabled
-          placeholder="Ask Claude about your habits, goals, or plans..."
-          class="w-full resize-y rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:bg-slate-100"></textarea>
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <p id="claude-chat-status" class="text-sm text-slate-600" role="status" aria-live="polite">Set up Supabase and deploy the Claude function to enable chat.</p>
-          <button id="claude-chat-send" type="submit" disabled
-            class="rounded-xl bg-violet-600 px-5 py-3 font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50">Send to Claude</button>
-        </div>
-      </form>
-    </section>
-
-    <section class="mb-10 grid gap-4 sm:grid-cols-3" aria-label="Daily progress">
-      <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <p class="text-sm text-slate-500">Habits completed today</p>
-        <p id="habit-progress" class="mt-2 text-3xl font-bold">0/0</p>
-      </article>
-      <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <p class="text-sm text-slate-500">Open tasks</p>
-        <p id="task-progress" class="mt-2 text-3xl font-bold">0</p>
-      </article>
-      <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <p class="text-sm text-slate-500">Habits in progress</p>
-        <p id="streak-progress" class="mt-2 text-3xl font-bold">0</p>
-      </article>
-    </section>
-
-    <section id="viking-card" class="viking-card relative mb-10 flex items-center justify-between gap-4 rounded-2xl border border-violet-200 bg-gradient-to-r from-violet-50 to-amber-50 px-5 py-4 shadow-sm sm:px-7" aria-label="Streak celebration">
-      <div>
-        <p class="text-sm font-semibold uppercase tracking-wide text-violet-700">Streak champion</p>
-        <p id="viking-message" class="mt-1 text-slate-700" aria-live="polite">Keep a daily streak going and your Viking will celebrate tomorrow's check-in.</p>
-      </div>
-      <div id="viking-stage" class="viking-stage h-32 w-32 shrink-0 sm:h-40 sm:w-40" title="Tap your Viking">
-      <svg viewBox="0 0 220 220" class="h-full w-full" aria-hidden="true">
-  <ellipse id="vk-shadow" cx="110" cy="206" rx="46" ry="6" fill="rgba(60,30,0,.14)"/>
-  <ellipse class="vk-puff" cx="72" cy="200" rx="13" ry="7" fill="#e9dcc6" opacity="0"/>
-  <ellipse class="vk-puff" cx="148" cy="200" rx="13" ry="7" fill="#e9dcc6" opacity="0"/>
-
-  <g id="vk-hero">
-    <!-- legs & boots -->
-    <rect x="86" y="170" width="18" height="24" rx="6" fill="#2f3350"/>
-    <rect x="116" y="170" width="18" height="24" rx="6" fill="#2f3350"/>
-    <rect x="76" y="188" width="31" height="16" rx="8" fill="#5e3518"/>
-    <rect x="76" y="186" width="29" height="14" rx="7" fill="#7a4a26"/>
-    <rect x="113" y="188" width="31" height="16" rx="8" fill="#5e3518"/>
-    <rect x="115" y="186" width="29" height="14" rx="7" fill="#7a4a26"/>
-    <rect x="80" y="182" width="27" height="8" rx="4" fill="#efe1c6"/>
-    <rect x="113" y="182" width="27" height="8" rx="4" fill="#efe1c6"/>
-
-    <!-- body (jiggles) -->
-    <g id="vk-belly">
-      <ellipse cx="110" cy="151" rx="42" ry="38" fill="#2a66d9"/>
-      <ellipse cx="107" cy="147" rx="38" ry="34" fill="#3a86ff"/>
-      <ellipse cx="94" cy="134" rx="10" ry="6" fill="#fff" opacity=".18"/>
-      <rect x="70" y="160" width="80" height="11" rx="5.5" fill="#8a4b20"/>
-      <rect x="100" y="157" width="20" height="17" rx="6" fill="#e0a800"/>
-      <rect x="101" y="157" width="18" height="15" rx="5" fill="#ffc800"/>
-      <rect x="106" y="161" width="8" height="7" rx="2" fill="#8a4b20"/>
-    </g>
-
-    <!-- left arm -->
-    <g id="vk-uaL">
-      <g id="vk-faL">
-        <line x1="46" y1="118" x2="48" y2="90" stroke="#f2a46b" stroke-width="18" stroke-linecap="round"/>
-        <line x1="45" y1="117" x2="47" y2="89" stroke="#ffc48c" stroke-width="14" stroke-linecap="round"/>
-        <line x1="47.2" y1="100" x2="47.6" y2="94" stroke="#8a4b20" stroke-width="19"/>
-        <circle cx="48" cy="84" r="12" fill="#f2a46b"/>
-        <circle cx="46.5" cy="82.5" r="10.5" fill="#ffc48c"/>
-        <path d="M41 80 h11 M41 85 h11" stroke="#f2a46b" stroke-width="2.4" stroke-linecap="round"/>
-      </g>
-      <line x1="74" y1="130" x2="46" y2="118" stroke="#f2a46b" stroke-width="19" stroke-linecap="round"/>
-      <g id="vk-biL"><circle cx="58" cy="119" r="10" fill="#ffc48c"/><circle cx="56" cy="116" r="4" fill="#fff" opacity=".35"/></g>
-      <line x1="73" y1="128" x2="46" y2="116.5" stroke="#ffc48c" stroke-width="14" stroke-linecap="round"/>
-      <line x1="76" y1="131" x2="68" y2="127.5" stroke="#2a66d9" stroke-width="22" stroke-linecap="round"/>
-    </g>
-
-    <!-- right arm -->
-    <g id="vk-uaR">
-      <g id="vk-faR">
-        <line x1="174" y1="118" x2="172" y2="90" stroke="#f2a46b" stroke-width="18" stroke-linecap="round"/>
-        <line x1="173" y1="117" x2="171" y2="89" stroke="#ffc48c" stroke-width="14" stroke-linecap="round"/>
-        <line x1="172.8" y1="100" x2="172.4" y2="94" stroke="#8a4b20" stroke-width="19"/>
-        <circle cx="172" cy="84" r="12" fill="#f2a46b"/>
-        <circle cx="170.5" cy="82.5" r="10.5" fill="#ffc48c"/>
-        <path d="M166 80 h11 M166 85 h11" stroke="#f2a46b" stroke-width="2.4" stroke-linecap="round"/>
-      </g>
-      <line x1="146" y1="130" x2="174" y2="118" stroke="#f2a46b" stroke-width="19" stroke-linecap="round"/>
-      <g id="vk-biR"><circle cx="162" cy="119" r="10" fill="#ffc48c"/><circle cx="160" cy="116" r="4" fill="#fff" opacity=".35"/></g>
-      <line x1="145" y1="128" x2="172" y2="116.5" stroke="#ffc48c" stroke-width="14" stroke-linecap="round"/>
-      <line x1="144" y1="131" x2="152" y2="127.5" stroke="#2a66d9" stroke-width="22" stroke-linecap="round"/>
-    </g>
-
-    <g fill="#b08b63">
-      <circle cx="80" cy="120" r="10"/><circle cx="94" cy="124" r="10"/><circle cx="126" cy="124" r="10"/><circle cx="140" cy="120" r="10"/>
-    </g>
-
-    <g id="vk-head">
-      <g id="vk-horns">
-        <path d="M74 66 C56 62 46 46 50 24 C58 38 68 44 82 46 Z" fill="#e8cfa0"/>
-        <path d="M75 63 C60 58 52 46 53 30 C60 41 69 45 81 47 Z" fill="#fff1d6"/>
-        <path d="M146 66 C164 62 174 46 170 24 C162 38 152 44 138 46 Z" fill="#e8cfa0"/>
-        <path d="M145 63 C160 58 168 46 167 30 C160 41 151 45 139 47 Z" fill="#fff1d6"/>
-      </g>
-      <circle cx="110" cy="84" r="40" fill="#f2a46b"/>
-      <circle cx="108" cy="82" r="38" fill="#ffc48c"/>
-      <circle id="vk-blushL" cx="84" cy="98" r="6" fill="#ff8b8b" opacity=".45"/>
-      <circle id="vk-blushR" cx="136" cy="98" r="6" fill="#ff8b8b" opacity=".45"/>
-
-      <path d="M68 76 C68 44 88 34 110 34 C132 34 152 44 152 76 Z" fill="#7d8999"/>
-      <path d="M71 73 C71 46 89 37 108 37 C128 37 146 46 147 73 Z" fill="#a9b4c2"/>
-      <path d="M86 52 C92 44 100 41 108 41" stroke="#eef2f6" stroke-width="5" fill="none" stroke-linecap="round"/>
-      <rect x="66" y="68" width="88" height="12" rx="6" fill="#7d8999"/>
-      <rect x="66" y="67" width="86" height="10" rx="5" fill="#94a0b0"/>
-      <circle cx="78" cy="72" r="2.2" fill="#dfe6ee"/><circle cx="142" cy="72" r="2.2" fill="#dfe6ee"/>
-
-      <g id="vk-eyeL">
-        <g class="vk-open">
-          <ellipse cx="95" cy="89" rx="11" ry="12.5" fill="#fff"/>
-          <g class="vk-pup"><circle cx="96.5" cy="90" r="6.8" fill="#2b1b12"/><circle cx="99" cy="87" r="2.4" fill="#fff"/><circle cx="94.5" cy="93" r="1.1" fill="#fff"/></g>
-          <rect class="vk-lid" x="83" y="76" width="24" height="26" rx="11" fill="#ffc48c"/>
-        </g>
-        <path class="vk-happy" d="M85 92 Q95 80 105 92" stroke="#2b1b12" stroke-width="4.5" fill="none" stroke-linecap="round" opacity="0"/>
-      </g>
-      <g id="vk-eyeR">
-        <g class="vk-open">
-          <ellipse cx="125" cy="89" rx="11" ry="12.5" fill="#fff"/>
-          <g class="vk-pup"><circle cx="123.5" cy="90" r="6.8" fill="#2b1b12"/><circle cx="126" cy="87" r="2.4" fill="#fff"/><circle cx="121.5" cy="93" r="1.1" fill="#fff"/></g>
-          <rect class="vk-lid" x="113" y="76" width="24" height="26" rx="11" fill="#ffc48c"/>
-        </g>
-        <path class="vk-happy" d="M115 92 Q125 80 135 92" stroke="#2b1b12" stroke-width="4.5" fill="none" stroke-linecap="round" opacity="0"/>
-      </g>
-      <rect id="vk-browL" x="84" y="71" width="20" height="6" rx="3" fill="#c4560d"/>
-      <rect id="vk-browR" x="116" y="71" width="20" height="6" rx="3" fill="#c4560d"/>
-
-      <g id="vk-beard">
-        <g fill="#e06a10"><circle cx="80" cy="106" r="14"/><circle cx="91" cy="121" r="16"/><circle cx="110" cy="128" r="18"/><circle cx="129" cy="121" r="16"/><circle cx="140" cy="106" r="14"/></g>
-        <g fill="#ff8a1f"><circle cx="80" cy="104" r="12.5"/><circle cx="91" cy="119" r="14.5"/><circle cx="110" cy="125" r="16.5"/><circle cx="129" cy="119" r="14.5"/><circle cx="140" cy="104" r="12.5"/></g>
-        <g id="vk-braids">
-          <path d="M101 138 q-3 5 0 10 M119 138 q3 5 0 10" stroke="#e06a10" stroke-width="7" fill="none" stroke-linecap="round"/>
-          <path d="M101 138 q-3 5 0 10 M119 138 q3 5 0 10" stroke="#ff8a1f" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-          <circle cx="101" cy="150" r="3.6" fill="#ffc800"/><circle cx="119" cy="150" r="3.6" fill="#ffc800"/>
-        </g>
-        <path id="vk-smile" d="M102 116 Q110 122 118 116" stroke="#8a3a10" stroke-width="3.5" fill="none" stroke-linecap="round"/>
-        <path id="vk-frown" d="M102 120 Q110 113 118 120" stroke="#8a3a10" stroke-width="3.5" fill="none" stroke-linecap="round" opacity="0"/>
-        <g id="vk-grin" opacity="0">
-          <path d="M97 112 Q110 136 123 112 Z" fill="#7a2410"/>
-          <path d="M100 113 h20 l-2 4 h-16 z" fill="#fff"/>
-          <ellipse cx="110" cy="125" rx="6" ry="3.5" fill="#ff6b7a"/>
-        </g>
-        <g id="vk-stache">
-          <ellipse cx="101" cy="110" rx="10" ry="6" fill="#e06a10"/><ellipse cx="119" cy="110" rx="10" ry="6" fill="#e06a10"/>
-          <ellipse cx="101" cy="109" rx="9" ry="5" fill="#ff9c3a"/><ellipse cx="119" cy="109" rx="9" ry="5" fill="#ff9c3a"/>
-        </g>
-        <ellipse cx="110" cy="102" rx="8" ry="7" fill="#f2a46b"/>
-        <ellipse cx="108.5" cy="100.5" rx="6.5" ry="5.5" fill="#ffb27a"/>
-        <circle cx="106.5" cy="99" r="1.8" fill="#fff" opacity=".7"/>
-      </g>
-    </g>
-  </g>
-</svg>
-      </div>
-    </section>
-  <script>
-    // Animated Viking mascot: spring physics, gravity jumps and moods.
-    // API: window.vikingMascot.celebrate() / .wave() / .sadness() / .giggle()
-    (() => {
-      const $ = (id) => document.getElementById("vk-" + id);
-      const stage = document.getElementById("viking-stage");
-      const svg = stage.querySelector("svg");
-      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-      const S = {};
-      const def = (name, x, k = 170, d = 16) => (S[name] = { x, v: 0, t: x, k, d, k0: k, d0: d });
-      const REST = { uaL: -80, faL: -100, uaR: 80, faR: 100 };
-      def("crouch", 0, 260, 22); def("sx", 1, 320, 11); def("sy", 1, 320, 11); def("lean", 0, 120, 14);
-      def("spin", 1, 280, 20); def("headRot", 0, 140, 12); def("headY", 0, 180, 14);
-      def("uaL", REST.uaL, 190, 17); def("faL", REST.faL, 210, 16);
-      def("uaR", REST.uaR, 190, 17); def("faR", REST.faR, 210, 16);
-      def("bicep", 1, 380, 12); def("belly", 1, 260, 7);
-      def("beardRot", 0, 90, 6); def("beardS", 1, 200, 7);
-      def("eye", 1, 400, 18); def("squint", 0, 400, 26); def("blink", 0, 1400, 60);
-      def("brow", 0, 260, 18); def("sad", 0, 140, 20); def("grin", 0, 300, 24); def("happy", 0, 500, 40);
-      def("px", 0, 260, 24); def("py", 0, 260, 24);
-      const set = (o, k, d) => { for (const n in o) { const s = S[n]; s.t = o[n]; s.k = k ?? s.k0; s.d = d ?? s.d0; } };
-      const kick = (o) => { for (const n in o) S[n].v += o[n]; };
-
-      let y = 0, vy = 0, air = false;
-      const G = 1500;
-      const jump = (v) => { vy = -v; air = true; };
-
-      let timers = [], busy = false;
-      const clear = () => { timers.forEach(clearTimeout); timers = []; };
-      const seq = (steps, total) => { clear(); busy = true; steps.forEach(([t, fn]) => timers.push(setTimeout(fn, t))); timers.push(setTimeout(() => (busy = false), total)); };
-      const rest = () => set({ ...REST, crouch: 0, sx: 1, sy: 1, lean: 0, headRot: 0, headY: 0, eye: 1, squint: 0, brow: 0, sad: 0, grin: 0, happy: 0, px: 0, py: 0, bicep: 1 });
-
-      const puffs = [...svg.querySelectorAll(".vk-puff")];
-      const dust = (p) => puffs.forEach((el, i) => el.animate([
-        { opacity: .9, transform: "translate(0,0) scale(.3)" },
-        { opacity: 0, transform: `translate(${i ? 14 : -14}px,-6px) scale(${1.2 + p})` }
-      ], { duration: 520, easing: "ease-out" }));
-      const colors = ["#ff4b4b", "#ffc800", "#58cc02", "#1cb0f6", "#ce82ff", "#ff8a1f"];
-      function burst(n = 40) {
-        const size = stage.clientWidth / 340;
-        for (let i = 0; i < n; i++) {
-          const el = document.createElement("span");
-          el.className = "vk-bit";
-          const star = i % 6 === 0;
-          el.style.cssText = star ? "font-size:16px;line-height:0;color:#ffc800"
-            : `width:${5 + Math.random() * 5}px;height:${7 + Math.random() * 7}px;border-radius:${Math.random() < .4 ? "50%" : "3px"};background:${colors[i % colors.length]}`;
-          if (star) el.textContent = "\u2605";
-          stage.append(el);
-          const a = Math.random() * Math.PI * 2, r = (100 + Math.random() * 90) * size;
-          const x = Math.cos(a) * r, yy = Math.sin(a) * r - 70 * size, spin = (Math.random() - .5) * 1000;
-          el.animate([
-            { transform: "translate(-50%,-50%) scale(.3)", opacity: 1 },
-            { transform: `translate(${x}px,${yy}px) rotate(${spin / 2}deg)`, opacity: 1, offset: .4 },
-            { transform: `translate(${x * 1.15}px,${yy + 170 * size}px) rotate(${spin}deg) scale(.8)`, opacity: 0 }
-          ], { duration: 1700 + Math.random() * 800, easing: "cubic-bezier(.15,.75,.3,1)" }).onfinish = () => el.remove();
-        }
-      }
-      function land(speed) {
-        const p = Math.min(1, speed / 450);
-        kick({ sy: -3.2 * p, sx: 3.2 * p, belly: -2.6 * p, beardS: -3 * p, headY: 70 * p });
-        if (p > .3) dust(p);
-      }
-
-      function celebrate() {
-        if (reduced) return;
-        seq([
-          [0, () => set({ crouch: 7, sy: .82, sx: 1.12, uaL: -66, faL: -116, uaR: 66, faR: 116, squint: .5, brow: 2, sad: 0, grin: 0, headRot: 0 })],
-          [400, () => { set({ crouch: 0, sy: 1, sx: 1, uaL: -14, faL: -40, uaR: 14, faR: 40, squint: 0, eye: 1.25, brow: -5, grin: 1 }); jump(430); }],
-          [520, () => set({ spin: -1 })],
-          [760, () => set({ spin: 1 })],
-          [1060, () => { set({ uaL: 0, faL: 0, uaR: 0, faR: 0, eye: 1, happy: 1 }); burst(); }],
-          [1320, () => set({ bicep: 1.4, faL: -18, faR: 18 }, 420, 14)],
-          [1520, () => set({ bicep: 1, faL: 0, faR: 0 })],
-          [1720, () => set({ bicep: 1.4, faL: -18, faR: 18 }, 420, 14)],
-          [1920, () => set({ bicep: 1, faL: 0, faR: 0, headRot: 7 })],
-          [2120, () => set({ headRot: -7 })],
-          [2320, () => { set({ headRot: 0, uaR: -30, faR: -10 }); jump(170); }],
-          [2700, () => set({ uaR: 0, faR: 0 })],
-          [3000, rest]
-        ], 3300);
-      }
-      function wave() {
-        if (reduced) return;
-        const steps = [[0, () => set({ uaR: -6, faR: 22, headRot: -6, grin: .55, eye: 1.08, lean: -3 })]];
-        for (let i = 0; i < 6; i++) steps.push([260 + i * 190, () => set({ faR: i % 2 ? 22 : -18 }, 520, 20)]);
-        steps.push([1500, rest]);
-        seq(steps, 1800);
-      }
-      function sadness() {
-        if (reduced) return;
-        seq([
-          [0, () => set({ uaL: -88, faL: -94, uaR: 88, faR: 94, headY: 5, headRot: 4, sad: 1, brow: 1, eye: .92, py: 3.5, px: -1, sy: .95, sx: 1.03, lean: 2 }, 70, 14)],
-          [1300, () => set({ headRot: -2, px: 1 }, 50, 12)],
-          [2000, () => kick({ sy: .9, headY: -14 })],
-          [2600, () => set({ sad: .4, headY: 2, py: 0, brow: -1 }, 90, 14)],
-          [3300, () => { set({ grin: .4, sad: 0 }); kick({ sy: 1.4 }); }],
-          [3700, rest]
-        ], 3900);
-      }
-      function giggle() {
-        if (reduced) return;
-        seq([
-          [0, () => { kick({ sy: -2.4, sx: 2.2, belly: 3, beardS: 2 }); set({ happy: 1, grin: .8, brow: -3 }); jump(200); }],
-          [160, () => set({ headRot: 5 })], [320, () => set({ headRot: -5 })], [480, () => set({ headRot: 3 })],
-          [800, rest]
-        ], 900);
-      }
-
-      let lastPointer = -1e9, pointer = { x: 0, y: 0 };
-      const idles = [
-        () => { set({ px: -2.8 }); timers.push(setTimeout(() => set({ px: 2.8 }), 900), setTimeout(() => set({ px: 0 }), 1800)); },
-        () => { set({ headRot: -7 }); timers.push(setTimeout(() => set({ headRot: 0 }), 1300)); },
-        () => { kick({ sy: -1.2, sx: 1 }); timers.push(setTimeout(() => jump(140), 160)); },
-        () => { set({ uaL: -40, faL: -150, uaR: 40, faR: 150, grin: .3, squint: .7, headY: -2 }, 90, 14);
-                timers.push(setTimeout(() => set({ ...REST, grin: 0, squint: 0, headY: 0 }, 120, 15), 1500)); }
-      ];
-      let visible = true;
-      function scheduleIdle() {
-        setTimeout(() => {
-          if (visible && !busy && performance.now() - lastPointer > 2500) idles[Math.floor(Math.random() * idles.length)]();
-          scheduleIdle();
-        }, 4200 + Math.random() * 4000);
-      }
-      function scheduleBlink() {
-        setTimeout(() => {
-          if (S.happy.t < .5) {
-            set({ blink: 1 }); setTimeout(() => set({ blink: 0 }), 110);
-            if (Math.random() < .25) setTimeout(() => { set({ blink: 1 }); setTimeout(() => set({ blink: 0 }), 100); }, 260);
-          }
-          scheduleBlink();
-        }, 2200 + Math.random() * 3200);
-      }
-
-      const el = {};
-      ["hero", "head", "uaL", "faL", "uaR", "faR", "biL", "biR", "belly", "beard", "eyeL", "eyeR", "browL", "browR", "grin", "smile", "frown", "shadow", "braids", "blushL", "blushR"].forEach((id) => (el[id] = $(id)));
-      const lids = [...svg.querySelectorAll(".vk-lid")], opens = [...svg.querySelectorAll(".vk-open")], happies = [...svg.querySelectorAll(".vk-happy")], pups = [...svg.querySelectorAll(".vk-pup")];
-      const T = (e, v) => e.setAttribute("transform", v);
-      const f = (n) => n.toFixed(3);
-      function render(time) {
-        const v = (n) => S[n].x;
-        const breathe = Math.sin(time / 520) * (busy ? .004 : .012);
-        const stretch = air ? Math.min(1.16, 1 + Math.abs(vy) / 2600) : 1;
-        const sy = v("sy") * stretch + breathe, sx = v("sx") / stretch - breathe * .5;
-        T(el.hero, `translate(0 ${f(y + v("crouch"))}) rotate(${f(v("lean"))} 110 204) translate(110 204) scale(${f(sx * v("spin"))} ${f(sy)}) translate(-110 -204)`);
-        const lift = Math.min(1, -y / 120);
-        T(el.shadow, `translate(110 206) scale(${f(1 - lift * .5)}) translate(-110 -206)`);
-        el.shadow.setAttribute("opacity", f(1 - lift * .6));
-        T(el.belly, `translate(110 189) scale(${f(2 - v("belly"))} ${f(v("belly"))}) translate(-110 -189)`);
-        T(el.head, `translate(0 ${f(v("headY") + Math.sin(time / 520 + .6) * (busy ? .3 : 1))}) rotate(${f(v("headRot"))} 110 120)`);
-        T(el.uaL, `rotate(${f(v("uaL"))} 74 130)`); T(el.faL, `rotate(${f(v("faL"))} 46 118)`);
-        T(el.uaR, `rotate(${f(v("uaR"))} 146 130)`); T(el.faR, `rotate(${f(v("faR"))} 174 118)`);
-        T(el.biL, `translate(58 119) scale(${f(v("bicep"))}) translate(-58 -119)`);
-        T(el.biR, `translate(162 119) scale(${f(v("bicep"))}) translate(-162 -119)`);
-        T(el.beard, `rotate(${f(v("beardRot"))} 110 100) translate(110 100) scale(${f(2 - v("beardS"))} ${f(v("beardS"))}) translate(-110 -100)`);
-        T(el.braids, `rotate(${f(-v("beardRot") * 1.6 - S.headRot.v * .04)} 110 138)`);
-        const e = v("eye"), sq = Math.max(.08, 1 - v("squint"));
-        T(el.eyeL, `translate(95 89) scale(${f(e)} ${f(e * sq)}) translate(-95 -89)`);
-        T(el.eyeR, `translate(125 89) scale(${f(e)} ${f(e * sq)}) translate(-125 -89)`);
-        const h = Math.min(1, Math.max(0, v("happy")));
-        opens.forEach((o) => o.setAttribute("opacity", f(1 - h)));
-        happies.forEach((o) => o.setAttribute("opacity", f(h)));
-        const b = Math.min(1, Math.max(0, v("blink")));
-        lids.forEach((l) => T(l, `translate(0 76) scale(1 ${f(b)}) translate(0 -76)`));
-        pups.forEach((p) => T(p, `translate(${f(v("px"))} ${f(v("py"))})`));
-        const sad = Math.min(1, Math.max(0, v("sad")));
-        T(el.browL, `translate(0 ${f(v("brow"))}) rotate(${f(-6 + sad * 20)} 94 74)`);
-        T(el.browR, `translate(0 ${f(v("brow"))}) rotate(${f(6 - sad * 20)} 126 74)`);
-        const g = Math.min(1.1, Math.max(0, v("grin")));
-        el.grin.setAttribute("opacity", g > .04 ? 1 : 0);
-        T(el.grin, `translate(110 112) scale(${f(.7 + g * .3)} ${f(g)}) translate(-110 -112)`);
-        el.smile.setAttribute("opacity", f(Math.max(0, 1 - g * 3 - sad * 2)));
-        el.frown.setAttribute("opacity", f(sad));
-        const blush = .45 + h * .35 - sad * .3;
-        el.blushL.setAttribute("opacity", f(blush)); el.blushR.setAttribute("opacity", f(blush));
-      }
-
-      let prev = performance.now(), acc = 0;
-      const STEP = 1 / 120;
-      function frame(now) {
-        acc += Math.min(.05, (now - prev) / 1000); prev = now;
-        while (acc >= STEP) {
-          acc -= STEP;
-          if (air) { vy += G * STEP; y += vy * STEP; if (y >= 0) { y = 0; air = false; land(vy); vy = 0; } }
-          S.beardRot.v += (-S.headRot.v * 0.9 - S.lean.v * .6) * STEP * 6;
-          if (air) S.beardS.v += (vy > 0 ? -.8 : .5) * STEP * 6;
-          if (!busy && now - lastPointer < 2500) set({ px: pointer.x * 3, py: pointer.y * 2.4, headRot: pointer.x * 5 });
-          for (const n in S) { const s = S[n]; s.v += (s.k * (s.t - s.x) - s.d * s.v) * STEP; s.x += s.v * STEP; }
-        }
-        if (visible) render(now);
-        requestAnimationFrame(frame);
-      }
-
-      document.addEventListener("pointermove", (ev) => {
-        const r = svg.getBoundingClientRect();
-        const dx = ev.clientX - (r.left + r.width / 2), dy = ev.clientY - (r.top + r.height * .4);
-        const len = Math.hypot(dx, dy) || 1, k = Math.min(1, len / 260);
-        pointer = { x: (dx / len) * k, y: (dy / len) * k };
-        lastPointer = performance.now();
-      });
-      stage.addEventListener("click", () => { if (!busy) giggle(); });
-      new IntersectionObserver((entries) => { visible = entries[0].isIntersecting; }).observe(stage);
-
-      render(0);
-      if (!reduced) { requestAnimationFrame(frame); scheduleIdle(); scheduleBlink(); }
-      window.vikingMascot = { celebrate, wave, sadness, giggle };
-    })();
-  </script>
-
-    <section class="mb-12" aria-labelledby="habits-heading">
-      <div class="mb-5">
-        <h2 id="habits-heading" class="text-2xl font-bold">Daily habits</h2>
-        <p class="mt-1 text-sm text-slate-500">Check in each day to build your streak.</p>
-      </div>
-
-      <form id="habit-form" class="mb-6 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[1fr_190px_auto]">
-        <label class="sr-only" for="habit-name">Habit name</label>
-        <input id="habit-name" required maxlength="80" placeholder="Add a habit, e.g. Take a walk"
-          class="min-w-0 rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
-        <label class="sr-only" for="habit-category">Habit category</label>
-        <select id="habit-category" class="rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
-          <option>Health</option>
-          <option>Success</option>
-          <option>Productivity</option>
-          <option>Non-negotiables</option>
-        </select>
-        <button class="rounded-xl bg-violet-600 px-5 py-3 font-semibold text-white transition hover:bg-violet-700">Add habit</button>
-      </form>
-
-      <div id="habit-groups" class="grid gap-5 lg:grid-cols-2 xl:grid-cols-4"></div>
-    </section>
-
-    <section aria-labelledby="tasks-heading">
-      <div class="mb-5">
-        <h2 id="tasks-heading" class="text-2xl font-bold">One-time tasks</h2>
-        <p class="mt-1 text-sm text-slate-500">Keep track of what needs to get done.</p>
-      </div>
-
-      <form id="task-form" class="mb-6 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[1fr_150px_190px_auto]">
-        <label class="sr-only" for="task-name">Task name</label>
-        <input id="task-name" required maxlength="120" placeholder="Add a task"
-          class="min-w-0 rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
-        <label class="sr-only" for="task-priority">Task priority</label>
-        <select id="task-priority" class="rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
-          <option value="Low">Low priority</option>
-          <option value="Medium" selected>Medium</option>
-          <option value="High">High priority</option>
-        </select>
-        <label class="sr-only" for="task-category">Task category</label>
-        <select id="task-category" class="rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
-          <option>Health</option>
-          <option>Success</option>
-          <option>Productivity</option>
-          <option>Non-negotiables</option>
-        </select>
-        <button class="rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white transition hover:bg-slate-700">Add task</button>
-      </form>
-
-      <div id="task-list" class="space-y-3"></div>
-    </section>
-
-    <section class="mt-12" aria-labelledby="leaderboard-heading">
-      <div class="mb-5">
-        <h2 id="leaderboard-heading" class="text-2xl font-bold">Streak leaderboard</h2>
-        <p class="mt-1 text-sm text-slate-500">Compare your longest habit streak with other signed-in users.</p>
-      </div>
-
-      <div id="leaderboard-config-warning" class="mb-4 hidden rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status"></div>
-      <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <form id="leaderboard-auth-form" class="space-y-3">
-            <label class="block text-sm font-medium" for="leaderboard-display-name">Display name <span class="font-normal text-slate-500">(required to join)</span></label>
-            <input id="leaderboard-display-name" maxlength="32" autocomplete="nickname" placeholder="Choose a name others will see"
-              class="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
-            <label class="block text-sm font-medium" for="leaderboard-email">Email</label>
-            <input id="leaderboard-email" type="email" required autocomplete="email" placeholder="you@example.com"
-              class="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
-            <label class="block text-sm font-medium" for="leaderboard-password">Password</label>
-            <input id="leaderboard-password" type="password" required minlength="8" autocomplete="current-password" placeholder="At least 8 characters"
-              class="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100">
-            <div class="flex flex-wrap gap-3 pt-1">
-              <button id="leaderboard-signup" type="button" class="rounded-xl bg-violet-600 px-4 py-3 font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50">Create account</button>
-              <button id="leaderboard-signin" type="button" class="rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">Sign in</button>
-            </div>
-          </form>
-
-          <div id="leaderboard-account" class="hidden">
-            <p id="leaderboard-account-label" class="font-medium"></p>
-            <p class="mt-1 text-sm text-slate-500">Your email is not shown on the leaderboard.</p>
-            <div class="mt-4 flex flex-wrap gap-3">
-              <button id="leaderboard-join" type="button" class="rounded-xl bg-violet-600 px-4 py-3 font-semibold text-white transition hover:bg-violet-700">Join leaderboard</button>
-              <button id="leaderboard-leave" type="button" class="hidden rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 transition hover:bg-slate-50">Stop sharing</button>
-              <button id="leaderboard-signout" type="button" class="rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 transition hover:bg-slate-50">Sign out</button>
-            </div>
-          </div>
-          <p id="leaderboard-status" class="mt-4 text-sm text-slate-600" aria-live="polite">Set up Supabase to enable the shared leaderboard.</p>
-        </div>
-
-        <ol id="leaderboard-list" class="space-y-3" aria-label="User streak rankings">
-          <li class="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm">The leaderboard will appear here after you sign in.</li>
-        </ol>
-      </div>
+          <p id="claude-model-status" class="sub" style="margin-top:6px" role="status" aria-live="polite">Saved in this browser.</p>
+        </details>
+      </section>
     </section>
   </main>
 
+  <!-- celebration / info modal -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div id="modal-art" class="modal-art"></div>
+      <h2 id="modal-title"></h2>
+      <div id="modal-body"></div>
+      <div id="modal-actions" class="modal-actions"></div>
+    </div>
+  </div>
+
+  <!-- settings -->
+  <div id="settings" class="modal" hidden>
+    <div class="modal-card left" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <button class="icon-btn modal-x" type="button" id="close-settings" aria-label="Close settings">✕</button>
+      <h2 id="settings-title">Settings</h2>
+      <label class="switch" style="margin-top:14px">
+        <span>Daily reminder<br><small class="sub" id="notify-status">A nudge if your non-negotiables aren't done.</small></span>
+        <input type="checkbox" id="reminders-on">
+      </label>
+      <label class="switch">
+        <span>Remind me at</span>
+        <input type="time" class="field" id="reminder-time" value="19:00">
+      </label>
+      <label class="switch">
+        <span>Sounds</span>
+        <input type="checkbox" id="sound-on">
+      </label>
+      <div class="modal-actions">
+        <button class="btn blue" type="button" id="enable-notifications"><svg class="icon"><use href="#i-bell"/></svg>Allow phone/desktop notifications</button>
+        <p class="sub" id="install-hint">Tip: add this app to your home screen for the best experience. On iPhone, tap Share, then Add to Home Screen.</p>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script>
-    const STORAGE_KEY = "daily-rhythm-data";
-    const CLAUDE_MODEL_STORAGE_KEY = "shift-claude-model";
-    const SUPABASE_URL = "https://pbshbjjqckdyaiucitph.supabase.co";
-    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_I0MFJSHTuou1AmFW8ATyIA_Yx2PxVuc";
-    const supabaseClient =
-      window.supabase?.createClient &&
-      SUPABASE_URL.startsWith("https://") &&
-      !SUPABASE_URL.includes("YOUR_") &&
-      SUPABASE_PUBLISHABLE_KEY &&
-      !SUPABASE_PUBLISHABLE_KEY.includes("YOUR_")
-        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
-        : null;
-    const categories = ["Health", "Success", "Productivity", "Non-negotiables"];
-    const categoryStyles = {
-      Health: "border-emerald-200 bg-emerald-50 text-emerald-700",
-      Success: "border-amber-200 bg-amber-50 text-amber-700",
-      Productivity: "border-blue-200 bg-blue-50 text-blue-700",
-      "Non-negotiables": "border-violet-200 bg-violet-50 text-violet-700"
-    };
-    const REQUIRED_HABITS = [
-      { id: "required-wake-up-early", name: "Wake up early" },
-      { id: "required-drink-water", name: "Drink 64 ounces of water" },
-      { id: "required-read", name: "Read" },
-      { id: "required-stretch", name: "Stretch" },
-      { id: "required-be-active", name: "Be active" },
-      { id: "required-positive-thing", name: "Say one positive thing to someone" },
-      { id: "required-meditate", name: "Meditate" },
-      { id: "required-reflect", name: "Reflect" }
-    ];
-
-    const notice = document.getElementById("notice");
-    let currentUser = null;
-    let currentDisplayName = "";
-    let hasJoinedLeaderboard = false;
-    let claudeConversation = [];
-    let claudeChatSending = false;
-
-    function showNotice(message) {
-      notice.textContent = message;
-      notice.classList.remove("hidden");
-    }
-
-    function ensureRequiredHabits(savedState) {
-      let changed = false;
-      for (const requiredHabit of REQUIRED_HABITS) {
-        const existing = savedState.habits.find(habit =>
-          habit.id === requiredHabit.id ||
-          (habit.category === "Non-negotiables" &&
-            String(habit.name ?? "").trim().toLowerCase() === requiredHabit.name.toLowerCase())
-        );
-        if (existing) {
-          if (!existing.locked) {
-            existing.locked = true;
-            changed = true;
-          }
-        } else {
-          savedState.habits.push({
-            ...requiredHabit,
-            category: "Non-negotiables",
-            streak: 0,
-            lastCompletedDate: null,
-            locked: true
-          });
-          changed = true;
-        }
-      }
-      return changed;
-    }
-
-    function getSavedState() {
-      let savedState;
-      let canPersist = true;
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        savedState = saved ? JSON.parse(saved) : { habits: [], tasks: [] };
-        if (!Array.isArray(savedState.habits) || !Array.isArray(savedState.tasks)) {
-          throw new Error("Saved data has an unexpected format.");
-        }
-      } catch (error) {
-        console.error("Could not read saved tracker data:", error);
-        showNotice("Saved data could not be read. The tracker will start with an empty list.");
-        savedState = { habits: [], tasks: [] };
-        canPersist = false;
-      }
-
-      if (ensureRequiredHabits(savedState) && canPersist) {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(savedState));
-        } catch (error) {
-          console.error("Could not save required non-negotiable habits:", error);
-          showNotice("Required habits were added for this session, but could not be saved in this browser.");
-        }
-      }
-      return savedState;
-    }
-
-    let state = getSavedState();
-
-    function saveState() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        notice.classList.add("hidden");
-      } catch (error) {
-        console.error("Could not save tracker data:", error);
-        showNotice("Changes are visible now, but could not be saved in this browser.");
-      }
-    }
-
-    function initializeClaudeModelSelector() {
-      const selector = document.getElementById("claude-model-selector");
-      const status = document.getElementById("claude-model-status");
-      try {
-        const savedModel = localStorage.getItem(CLAUDE_MODEL_STORAGE_KEY);
-        const isAvailable = Array.from(selector.options).some(option => option.value === savedModel);
-        if (isAvailable) {
-          selector.value = savedModel;
-          status.textContent = "Saved model preference loaded from this browser.";
-        }
-      } catch (error) {
-        console.error("Could not load saved Claude model preference:", error);
-        status.textContent = "Could not load the saved preference; using Claude Opus 5.5 for this visit.";
-      }
-
-      selector.addEventListener("change", () => {
-        try {
-          localStorage.setItem(CLAUDE_MODEL_STORAGE_KEY, selector.value);
-          status.textContent = `${selector.selectedOptions[0]?.textContent || selector.value} saved in this browser.`;
-        } catch (error) {
-          console.error("Could not save Claude model preference:", error);
-          status.textContent = "Could not save your model choice in this browser.";
-        }
-      });
-    }
-
-    function updateClaudeChatControls() {
-      const input = document.getElementById("claude-chat-input");
-      const sendButton = document.getElementById("claude-chat-send");
-      const canChat = Boolean(supabaseClient && currentUser) && !claudeChatSending;
-      input.disabled = !canChat;
-      sendButton.disabled = !canChat || !input.value.trim();
-      document.getElementById("claude-model-selector").disabled = claudeChatSending;
-    }
-
-    function refreshClaudeChatStatus() {
-      const status = document.getElementById("claude-chat-status");
-      const log = document.getElementById("claude-chat-log");
-      if (!supabaseClient) {
-        status.textContent = "Configure Supabase and deploy the Claude function to enable chat.";
-      } else if (!currentUser) {
-        status.textContent = "Sign in below to chat. You do not need to join the leaderboard.";
-      } else {
-        status.textContent = "Ready. Your conversation is kept in this tab only.";
-      }
-      if (!claudeConversation.length && log.children.length === 1) {
-        log.firstElementChild.textContent = currentUser
-          ? "Send a message to start your conversation."
-          : "Sign in below to start a conversation.";
-      }
-      updateClaudeChatControls();
-    }
-
-    function appendClaudeChatMessage(role, content) {
-      const log = document.getElementById("claude-chat-log");
-      if (!claudeConversation.length && log.children.length === 1) {
-        log.replaceChildren();
-      }
-      const message = makeElement("article", `rounded-xl p-3 ${role === "user" ? "ml-8 bg-violet-100" : "mr-8 bg-white"}`);
-      message.append(
-        makeElement("p", "text-xs font-semibold text-slate-500", role === "user" ? "You" : "Claude"),
-        makeElement("p", "mt-1 whitespace-pre-wrap break-words text-sm text-slate-800", content)
-      );
-      log.append(message);
-      log.scrollTop = log.scrollHeight;
-      return message;
-    }
-
-    function clearClaudeConversation(message = "Sign in below to start a conversation.") {
-      claudeConversation = [];
-      document.getElementById("claude-chat-log").replaceChildren(
-        makeElement("p", "text-sm text-slate-500", message)
-      );
-    }
-
-    async function getClaudeErrorMessage(error) {
-      if (error?.context instanceof Response) {
-        try {
-          const responseBody = await error.context.clone().json();
-          if (typeof responseBody.error === "string") return responseBody.error;
-        } catch (parseError) {
-          console.error("Could not read the Claude function error response:", parseError);
-        }
-      }
-      return error?.message || "Unexpected error while contacting Claude.";
-    }
-
-    async function sendClaudeMessage() {
-      if (!supabaseClient || !currentUser || claudeChatSending) return;
-
-      const input = document.getElementById("claude-chat-input");
-      const content = input.value.trim();
-      if (!content) return;
-
-      const priorMessages = claudeConversation.slice(-18);
-      const messages = [...priorMessages, { role: "user", content }];
-      const userBubble = appendClaudeChatMessage("user", content);
-      claudeChatSending = true;
-      document.getElementById("claude-chat-status").textContent = "Sending your message securely to Claude...";
-      updateClaudeChatControls();
-
-      try {
-        const { data, error } = await supabaseClient.functions.invoke("claude-chat", {
-          body: {
-            model: document.getElementById("claude-model-selector").value,
-            messages
-          }
-        });
-        if (error) throw error;
-        if (typeof data?.reply !== "string" || !data.reply.trim()) {
-          throw new Error("Claude returned an empty response.");
-        }
-
-        claudeConversation = [...messages, { role: "assistant", content: data.reply }];
-        appendClaudeChatMessage("assistant", data.reply);
-        input.value = "";
-        document.getElementById("claude-chat-status").textContent =
-          Number.isInteger(data.remaining) ? `Claude replied. ${data.remaining} messages remain today.` : "Claude replied.";
-      } catch (error) {
-        console.error("Could not send message to Claude:", error);
-        userBubble.remove();
-        if (!document.getElementById("claude-chat-log").children.length) {
-          document.getElementById("claude-chat-log").append(
-            makeElement("p", "text-sm text-slate-500", "Your message was not sent. It remains in the box so you can try again.")
-          );
-        }
-        document.getElementById("claude-chat-status").textContent = await getClaudeErrorMessage(error);
-      } finally {
-        claudeChatSending = false;
-        updateClaudeChatControls();
-      }
-    }
-
-    function initializeClaudeChat() {
-      const form = document.getElementById("claude-chat-form");
-      const input = document.getElementById("claude-chat-input");
-      form.addEventListener("submit", event => {
-        event.preventDefault();
-        void sendClaudeMessage();
-      });
-      input.addEventListener("input", updateClaudeChatControls);
-      refreshClaudeChatStatus();
-    }
-
-    function makeId() {
-      return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    }
-
-    function dateKey(date = new Date()) {
-      const year = date.getFullYear();
-      const month = String(date.getMonth() + 1).padStart(2, "0");
-      const day = String(date.getDate()).padStart(2, "0");
-      return `${year}-${month}-${day}`;
-    }
-
-    function yesterdayKey() {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      return dateKey(yesterday);
-    }
-
-    function makeElement(tag, className, text) {
-      const element = document.createElement(tag);
-      if (className) element.className = className;
-      if (text !== undefined) element.textContent = text;
-      return element;
-    }
-
-    function setLeaderboardStatus(message) {
-      document.getElementById("leaderboard-status").textContent = message;
-    }
-
-    function showLeaderboardError(context, error) {
-      console.error(context, error);
-      showNotice(`${context}: ${error.message || "Unexpected error."}`);
-    }
-
-    function setLeaderboardListMessage(message) {
-      document.getElementById("leaderboard-list").replaceChildren(
-        makeElement("li", "rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm", message)
-      );
-    }
-
-    function updateLeaderboardAuthUI() {
-      const signedIn = Boolean(currentUser);
-      document.getElementById("leaderboard-auth-form").classList.toggle("hidden", signedIn);
-      document.getElementById("leaderboard-account").classList.toggle("hidden", !signedIn);
-      document.getElementById("leaderboard-account-label").textContent =
-        currentDisplayName ? `Signed in as ${currentDisplayName}` : "Signed in";
-      document.getElementById("leaderboard-join").classList.toggle("hidden", !signedIn || hasJoinedLeaderboard);
-      document.getElementById("leaderboard-leave").classList.toggle("hidden", !signedIn || !hasJoinedLeaderboard);
-      refreshClaudeChatStatus();
-    }
-
-    function getLongestActiveStreak() {
-      const today = dateKey();
-      const yesterday = yesterdayKey();
-      return state.habits.reduce((longest, habit) => {
-        const isActive = habit.lastCompletedDate === today || habit.lastCompletedDate === yesterday;
-        const streak = Number(habit.streak) || 0;
-        return Math.max(longest, isActive ? streak : 0);
-      }, 0);
-    }
-
-    async function loadLeaderboard() {
-      const { data, error } = await supabaseClient
-        .from("streak_leaderboard")
-        .select("display_name, streak_days")
-        .order("streak_days", { ascending: false })
-        .order("display_name", { ascending: true });
-      if (error) throw error;
-
-      const list = document.getElementById("leaderboard-list");
-      list.replaceChildren();
-      if (data.length === 0) {
-        setLeaderboardListMessage("No one has joined yet. Be the first!");
-        return;
-      }
-
-      data.forEach((entry, index) => {
-        const item = makeElement("li", "flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm");
-        item.append(
-          makeElement("span", "font-bold text-violet-700", `${index + 1}.`),
-          makeElement("span", "min-w-0 flex-1 truncate font-medium", entry.display_name),
-          makeElement("span", "shrink-0 text-sm font-semibold text-slate-600", `${entry.streak_days} day${entry.streak_days === 1 ? "" : "s"}`)
-        );
-        list.append(item);
-      });
-    }
-
-    async function refreshSignedInUser(user) {
-      if (currentUser && currentUser.id !== user.id) {
-        clearClaudeConversation("A different account signed in. Start a new conversation.");
-      }
-      const { data, error } = await supabaseClient
-        .from("streak_leaderboard")
-        .select("display_name")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      if (error) throw error;
-
-      currentUser = user;
-      hasJoinedLeaderboard = Boolean(data);
-      currentDisplayName = data?.display_name || user.user_metadata?.display_name?.trim() || "";
-      updateLeaderboardAuthUI();
-      setLeaderboardStatus(hasJoinedLeaderboard
-        ? "You’re sharing your longest active streak. Habit check-ins update it automatically."
-        : "You’re signed in but not listed. Join to share your display name and longest active streak.");
-      await loadLeaderboard();
-    }
-
-    async function syncJoinedStreak() {
-      if (!supabaseClient || !currentUser || !hasJoinedLeaderboard) return;
-      try {
-        const { error } = await supabaseClient.from("streak_leaderboard").upsert({
-          user_id: currentUser.id,
-          display_name: currentDisplayName,
-          streak_days: getLongestActiveStreak(),
-          updated_at: new Date().toISOString()
-        }, { onConflict: "user_id" });
-        if (error) throw error;
-        await loadLeaderboard();
-      } catch (error) {
-        showLeaderboardError("Could not update your leaderboard streak", error);
-      }
-    }
-
-    async function joinLeaderboard() {
-      const nameInput = document.getElementById("leaderboard-display-name");
-      const displayName = (nameInput.value.trim() || currentDisplayName).trim();
-      if (!displayName) {
-        showNotice("Enter a display name before joining the leaderboard.");
-        nameInput.focus();
-        return;
-      }
-
-      try {
-        const { error } = await supabaseClient.from("streak_leaderboard").upsert({
-          user_id: currentUser.id,
-          display_name: displayName,
-          streak_days: getLongestActiveStreak(),
-          updated_at: new Date().toISOString()
-        }, { onConflict: "user_id" });
-        if (error) throw error;
-
-        currentDisplayName = displayName;
-        hasJoinedLeaderboard = true;
-        updateLeaderboardAuthUI();
-        setLeaderboardStatus("You joined the leaderboard. Your email is private; only your display name and streak are shown.");
-        await loadLeaderboard();
-      } catch (error) {
-        showLeaderboardError("Could not join the leaderboard", error);
-      }
-    }
-
-    async function leaveLeaderboard() {
-      try {
-        const { error } = await supabaseClient
-          .from("streak_leaderboard")
-          .delete()
-          .eq("user_id", currentUser.id);
-        if (error) throw error;
-
-        hasJoinedLeaderboard = false;
-        updateLeaderboardAuthUI();
-        setLeaderboardStatus("You stopped sharing your streak.");
-        await loadLeaderboard();
-      } catch (error) {
-        showLeaderboardError("Could not leave the leaderboard", error);
-      }
-    }
-
-    async function signUpForLeaderboard() {
-      const displayName = document.getElementById("leaderboard-display-name").value.trim();
-      const email = document.getElementById("leaderboard-email").value.trim();
-      const password = document.getElementById("leaderboard-password").value;
-      if (!email || password.length < 8) {
-        showNotice("Enter a valid email and a password with at least 8 characters.");
-        return;
-      }
-      if (!displayName) {
-        showNotice("Choose a display name before creating an account.");
-        return;
-      }
-      if (displayName.length > 32) {
-        showNotice("Display names must be 32 characters or fewer.");
-        return;
-      }
-
-      try {
-        const { data, error } = await supabaseClient.auth.signUp({
-          email,
-          password,
-          options: { data: { display_name: displayName } }
-        });
-        if (error) throw error;
-
-        if (data.session) {
-          await refreshSignedInUser(data.user);
-          setLeaderboardStatus("Account created. Join the leaderboard when you’re ready to share your streak.");
-        } else {
-          setLeaderboardStatus("Account created. Check your email to confirm it, then sign in here.");
-        }
-      } catch (error) {
-        showLeaderboardError("Could not create your account", error);
-      }
-    }
-
-    async function signInToLeaderboard() {
-      const email = document.getElementById("leaderboard-email").value.trim();
-      const password = document.getElementById("leaderboard-password").value;
-      if (!email || !password) {
-        showNotice("Enter your email and password to sign in.");
-        return;
-      }
-      try {
-        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        await refreshSignedInUser(data.user);
-      } catch (error) {
-        showLeaderboardError("Could not sign in", error);
-      }
-    }
-
-    async function signOutOfLeaderboard() {
-      try {
-        const { error } = await supabaseClient.auth.signOut();
-        if (error) throw error;
-        currentUser = null;
-        currentDisplayName = "";
-        hasJoinedLeaderboard = false;
-        clearClaudeConversation();
-        updateLeaderboardAuthUI();
-        setLeaderboardStatus("You’re signed out. Sign in to view the leaderboard.");
-        setLeaderboardListMessage("Sign in to view the leaderboard.");
-      } catch (error) {
-        showLeaderboardError("Could not sign out", error);
-      }
-    }
-
-    async function initializeLeaderboard() {
-      const configWarning = document.getElementById("leaderboard-config-warning");
-      if (!supabaseClient) {
-        configWarning.textContent = "Add your Supabase project URL and publishable (or anon) key in the page code, then run the database setup SQL.";
-        configWarning.classList.remove("hidden");
-        document.getElementById("leaderboard-signup").disabled = true;
-        document.getElementById("leaderboard-signin").disabled = true;
-        setLeaderboardListMessage("Configure Supabase to enable the shared leaderboard.");
-        return;
-      }
-
-      document.getElementById("leaderboard-auth-form").addEventListener("submit", event => {
-        event.preventDefault();
-        signInToLeaderboard();
-      });
-      document.getElementById("leaderboard-signup").addEventListener("click", signUpForLeaderboard);
-      document.getElementById("leaderboard-signin").addEventListener("click", signInToLeaderboard);
-      document.getElementById("leaderboard-join").addEventListener("click", joinLeaderboard);
-      document.getElementById("leaderboard-leave").addEventListener("click", leaveLeaderboard);
-      document.getElementById("leaderboard-signout").addEventListener("click", signOutOfLeaderboard);
-
-      try {
-        const { data, error } = await supabaseClient.auth.getSession();
-        if (error) throw error;
-        if (data.session) {
-          await refreshSignedInUser(data.session.user);
-        } else {
-          setLeaderboardStatus("Create an account or sign in to join the shared leaderboard.");
-          setLeaderboardListMessage("Sign in to view the leaderboard.");
-        }
-      } catch (error) {
-        showLeaderboardError("Could not initialize the leaderboard", error);
-      }
-    }
-
-    function renderHabits() {
-      const container = document.getElementById("habit-groups");
-      container.replaceChildren();
-
-      for (const category of categories) {
-        const groupHabits = state.habits.filter(habit => habit.category === category);
-        const card = makeElement("section", "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm");
-        card.setAttribute("aria-label", `${category} habits`);
-
-        const heading = makeElement("div", "mb-4 flex items-center justify-between");
-        heading.append(
-          makeElement("h3", "text-lg font-bold", category),
-          makeElement("span", `rounded-full border px-2.5 py-1 text-xs font-semibold ${categoryStyles[category]}`, String(groupHabits.length))
-        );
-        card.append(heading);
-
-        if (groupHabits.length === 0) {
-          card.append(makeElement("p", "py-4 text-sm text-slate-400", "No habits here yet."));
-        }
-
-        for (const habit of groupHabits) {
-          const row = makeElement("div", "flex items-start gap-3 border-t border-slate-100 py-4");
-          const checkbox = makeElement("input", "habit-check mt-1 h-4 w-4 cursor-pointer");
-          checkbox.type = "checkbox";
-          checkbox.checked = habit.lastCompletedDate === dateKey();
-          checkbox.setAttribute("aria-label", `Mark ${habit.name} complete today`);
-          checkbox.addEventListener("change", () => toggleHabit(habit.id));
-
-          const details = makeElement("div", "min-w-0 flex-1");
-          details.append(
-            makeElement("p", `font-medium ${checkbox.checked ? "text-slate-400 line-through" : "text-slate-800"}`, habit.name),
-            makeElement("p", "mt-1 text-xs text-slate-500", `🔥 ${habit.streak || 0} day${habit.streak === 1 ? "" : "s"} streak`)
-          );
-
-          if (habit.locked) {
-            row.append(checkbox, details, makeElement(
-              "span",
-              "px-2 text-xs font-semibold text-violet-700",
-              "Required"
-            ));
-          } else {
-            const remove = makeElement("button", "px-2 text-sm text-slate-400 hover:text-rose-600");
-            remove.type = "button";
-            remove.textContent = "Remove";
-            remove.setAttribute("aria-label", `Remove habit ${habit.name}`);
-            remove.addEventListener("click", () => {
-              if (habit.locked) return;
-              state.habits = state.habits.filter(item => item.id !== habit.id);
-              saveState();
-              render();
-              void syncJoinedStreak();
-            });
-
-            row.append(checkbox, details, remove);
-          }
-          card.append(row);
-        }
-        container.append(card);
-      }
-    }
-
-    function toggleHabit(id) {
-      const habit = state.habits.find(item => item.id === id);
-      if (!habit) return;
-
-      const today = dateKey();
-      let continuedStreak = false;
-      const previousStreak = habit.streak || 0;
-      if (habit.lastCompletedDate === today) {
-        habit.lastCompletedDate = null;
-        habit.streak = Math.max(0, (habit.streak || 0) - 1);
-      } else {
-        continuedStreak = habit.lastCompletedDate === yesterdayKey();
-        habit.streak = continuedStreak ? (habit.streak || 0) + 1 : 1;
-        habit.lastCompletedDate = today;
-      }
-      saveState();
-      render();
-      void syncJoinedStreak();
-      const vikingMessage = document.getElementById("viking-message");
-      if (continuedStreak) {
-        vikingMessage.textContent = `You continued your ${habit.streak}-day streak! Your Viking is flexing for you!`;
-        window.vikingMascot?.celebrate();
-      } else if (habit.lastCompletedDate === today) {
-        vikingMessage.textContent = previousStreak > 1
-          ? "Fresh start! Day 1 is done. Check in tomorrow and your Viking will celebrate."
-          : "Day 1 done! Check in tomorrow and your Viking will celebrate.";
-        window.vikingMascot?.wave();
-      }
-    }
-
-    function renderTasks() {
-      const container = document.getElementById("task-list");
-      container.replaceChildren();
-
-      if (state.tasks.length === 0) {
-        container.append(makeElement("p", "rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-400", "No tasks yet. Add one above to get started."));
-        return;
-      }
-
-      const priorityOrder = { High: 0, Medium: 1, Low: 2 };
-      const tasks = [...state.tasks].sort((a, b) =>
-        Number(a.completed) - Number(b.completed) ||
-        (priorityOrder[a.priority] ?? 3) - (priorityOrder[b.priority] ?? 3)
-      );
-
-      for (const task of tasks) {
-        const row = makeElement("article", "flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm");
-        const checkbox = makeElement("input", "task-check h-4 w-4 cursor-pointer");
-        checkbox.type = "checkbox";
-        checkbox.checked = Boolean(task.completed);
-        checkbox.setAttribute("aria-label", `Mark ${task.name} ${task.completed ? "incomplete" : "complete"}`);
-        checkbox.addEventListener("change", () => {
-          task.completed = checkbox.checked;
-          saveState();
-          render();
-        });
-
-        const details = makeElement("div", "min-w-0 flex-1");
-        details.append(
-          makeElement("p", `font-medium ${task.completed ? "text-slate-400 line-through" : "text-slate-800"}`, task.name),
-          makeElement("p", "mt-1 text-xs text-slate-500", task.category)
-        );
-
-        const badgeStyles = {
-          High: "bg-rose-50 text-rose-700",
-          Medium: "bg-amber-50 text-amber-700",
-          Low: "bg-slate-100 text-slate-600"
-        };
-        details.append(makeElement(
-          "span",
-          `mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${badgeStyles[task.priority] || badgeStyles.Medium}`,
-          `${task.priority || "Medium"} priority`
-        ));
-
-        const remove = makeElement("button", "px-2 text-sm text-slate-400 hover:text-rose-600");
-        remove.type = "button";
-        remove.textContent = "Delete";
-        remove.setAttribute("aria-label", `Delete task ${task.name}`);
-        remove.addEventListener("click", () => {
-          state.tasks = state.tasks.filter(item => item.id !== task.id);
-          saveState();
-          render();
-        });
-
-        row.append(checkbox, details, remove);
-        container.append(row);
-      }
-    }
-
-    function renderProgress() {
-      const completedToday = state.habits.filter(habit => habit.lastCompletedDate === dateKey()).length;
-      const activeStreaks = state.habits.filter(habit => (habit.streak || 0) > 0).length;
-      const openTasks = state.tasks.filter(task => !task.completed).length;
-      document.getElementById("habit-progress").textContent = `${completedToday}/${state.habits.length}`;
-      document.getElementById("task-progress").textContent = String(openTasks);
-      document.getElementById("streak-progress").textContent = String(activeStreaks);
-    }
-
-    function render() {
-      renderHabits();
-      renderTasks();
-      renderProgress();
-    }
-
-    document.getElementById("today-label").textContent =
-      new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date());
-
-    document.getElementById("habit-form").addEventListener("submit", event => {
-      event.preventDefault();
-      const input = document.getElementById("habit-name");
-      const name = input.value.trim();
-      if (!name) return;
-
-      state.habits.push({
-        id: makeId(),
-        name,
-        category: document.getElementById("habit-category").value,
-        streak: 0,
-        lastCompletedDate: null
-      });
-      input.value = "";
-      saveState();
-      render();
-      void syncJoinedStreak();
-      input.focus();
-    });
-
-    document.getElementById("task-form").addEventListener("submit", event => {
-      event.preventDefault();
-      const input = document.getElementById("task-name");
-      const name = input.value.trim();
-      if (!name) return;
-
-      state.tasks.push({
-        id: makeId(),
-        name,
-        priority: document.getElementById("task-priority").value,
-        category: document.getElementById("task-category").value,
-        completed: false
-      });
-      input.value = "";
-      saveState();
-      render();
-      input.focus();
-    });
-
-    initializeClaudeModelSelector();
-    initializeClaudeChat();
-    render();
-    {
-      const yesterday = yesterdayKey();
-      const slipped = state.habits.filter(habit => (habit.streak || 0) > 1 && habit.lastCompletedDate && habit.lastCompletedDate < yesterday);
-      if (slipped.length) {
-        document.getElementById("viking-message").textContent = slipped.length === 1
-          ? `Your "${slipped[0].name || "habit"}" streak slipped. Check in today to start a fresh one.`
-          : `${slipped.length} streaks slipped. Check in today to start fresh ones.`;
-        setTimeout(() => window.vikingMascot?.sadness(), 900);
-      }
-    }
-    void initializeLeaderboard();
-  </script>
+  <script src="js/viking.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>
