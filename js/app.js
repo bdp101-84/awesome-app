@@ -38,6 +38,17 @@
   const FEEL = ["Much worse", "A bit worse", "About the same", "A bit better", "Much better"];
   const EXPECT = ["Fell short", "Met them", "Exceeded them", "Blew them away"];
   const HABIT_NAMES = REQUIRED_HABITS.map((h) => h.name);
+  // Paid add-ons we might build. People tap "I'm interested" and say what they'd pay, so we build what's wanted.
+  const ADDONS = [
+    { id: "coach-weekly", name: "Weekly coach check-ins", desc: "A real coach reviews your week, cheers your wins and keeps you accountable.", icon: "pen",
+      prices: ["Under $25/month", "$25–49/month", "$50–99/month", "$100+/month"] },
+    { id: "consult-monthly", name: "Monthly 1-on-1 consult", desc: "A 30-minute video call to set goals and fix what's stuck.", icon: "heart",
+      prices: ["Under $30 a call", "$30–59 a call", "$60–99 a call", "$100+ a call"] },
+    { id: "programs", name: "Workout programs", desc: "Step-by-step plans for home or gym, matched to your level.", icon: "run",
+      prices: ["Under $10/month", "$10–19/month", "$20–29/month", "$30+/month"] },
+    { id: "meals", name: "Meal plans", desc: "Simple weekly meals and grocery lists that fit your goals.", icon: "meal",
+      prices: ["Under $10/month", "$10–19/month", "$20–29/month", "$30+/month"] }
+  ];
   const RATE_NOW = { type: "ratings", q: "Rate your life right now", hint: "1 = struggling, 5 = thriving" };
   const NPS = { type: "nps", key: "nps", q: "How likely are you to recommend Non Negotiables to a friend?" };
   const FEEL_Q = { type: "choice", key: "feel", q: "How do you feel compared to when you started?", options: FEEL };
@@ -89,6 +100,7 @@
     run: '<circle cx="20" cy="6" r="3.4" fill="#3fc35b"/><path d="M8 14l6-3 5 3 3 5M14 11l-2 8 6 4-2 6M12 19l-6 3" stroke="#2a9a42" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
     heart: '<path d="M16 27S4 19.5 4 11.5A6 6 0 0 1 16 9a6 6 0 0 1 12 2.5C28 19.5 16 27 16 27z" fill="#ff4b4b" stroke="#d62f2f" stroke-width="2" stroke-linejoin="round"/>',
     lotus: '<path d="M16 6c3 4 3 10 0 16-3-6-3-12 0-16z" fill="#a46bff"/><path d="M5 13c5 0 9 4 11 9-6 0-10-3-11-9zM27 13c-5 0-9 4-11 9 6 0 10-3 11-9z" fill="#c9a6ff" stroke="#7a45d6" stroke-width="1.6"/><path d="M5 25h22" stroke="#7a45d6" stroke-width="2.4" stroke-linecap="round"/>',
+    meal: '<circle cx="16" cy="17" r="11" fill="#fff" stroke="#3fc35b" stroke-width="2.4"/><circle cx="16" cy="17" r="6" fill="#b7efc2"/><path d="M16 3c1 2 3 3 5 3-1 2-3 3-5 2z" fill="#3fc35b"/>',
     pen: '<path d="M6 26l2-7L21 6l5 5-13 13z" fill="#ffc21a" stroke="#8a4b20" stroke-width="2" stroke-linejoin="round"/><path d="M18 9l5 5" stroke="#8a4b20" stroke-width="2"/>'
   };
   const BADGES = [
@@ -146,7 +158,7 @@
     }
     const base = freshState();
     s.log ||= {}; s.freezes ||= base.freezes; s.freezes.planned ||= []; s.freezes.auto ||= [];
-    s.claims ||= {}; s.seenBadges ||= []; s.notified ||= {}; s.goals ||= {}; s.activity ||= {}; s.checkins ||= {}; s.amounts ||= {};
+    s.claims ||= {}; s.seenBadges ||= []; s.notified ||= {}; s.goals ||= {}; s.activity ||= {}; s.checkins ||= {}; s.amounts ||= {}; s.interest ||= {};
     s.settings = { ...base.settings, ...(s.settings || {}) };
 
     // required habits always exist
@@ -511,6 +523,7 @@
   }
 
   function renderRewards() {
+    renderAddons();
     $("r-points").textContent = G.seasonPoints.toLocaleString();
     $("r-badges").textContent = G.earned.length;
     $("r-best").textContent = G.best;
@@ -798,6 +811,7 @@
         }
         state.checkins[c.day] = rec; state.checkinSnooze = null; save(); refresh();
         void sendCheckins();
+    void sendInterest();
         showProgress(c);
       } }, { label: "Later", cls: "btn ghost", run: () => { state.checkinSnooze = today(); save(); refresh(); } }]
     });
@@ -841,6 +855,60 @@
         else console.warn("Check-in not sent yet:", error.message);
       }
     } finally { sendCheckins.busy = false; }
+  }
+
+  function renderAddons() {
+    const ul = $("addons"); if (!ul) return; ul.replaceChildren();
+    ADDONS.forEach((a) => {
+      const mine = state.interest[a.id]?.removed ? null : state.interest[a.id];
+      const li = make("li", `reward addon${mine ? " picked" : ""}`);
+      const art = make("div", "r-art"); art.innerHTML = svgIcon(QUEST_ICONS[a.icon]);
+      const text = make("div"); text.append(make("h3", "", a.name), make("p", "sub", a.desc));
+      if (mine) text.append(make("p", "addon-note", `✓ You're on the list${mine.price ? ` · ${mine.price}` : ""}`));
+      const b = make("button", mine ? "btn ghost small" : "btn small", mine ? "Change" : "I'm interested"); b.type = "button";
+      b.addEventListener("click", () => openInterest(a));
+      li.append(art, text, b); ul.append(li);
+    });
+  }
+
+  function openInterest(a) {
+    const cur = state.interest[a.id]?.removed ? null : state.interest[a.id];
+    const price = chipGroup(a.prices);
+    if (cur?.price) price.row.querySelectorAll(".opt").forEach((o) => { if (o.textContent === cur.price) o.click(); });
+    const lbl = make("label", "lbl", "Anything you'd want it to include? (optional)"); lbl.htmlFor = "interest-note";
+    const note = make("textarea", "field"); note.id = "interest-note"; note.rows = 2; note.maxLength = 500; note.value = cur?.note || "";
+    const actions = [{ label: cur ? "Save" : "Count me in", cls: "btn", run: () => {
+      state.interest[a.id] = { price: price.get(), note: note.value.trim().slice(0, 500), sent: false }; save(); renderAddons();
+      void sendInterest();
+      say(`Noted! We'll tell you when ${a.name.toLowerCase()} are ready.`); viking?.cheer?.();
+    } }];
+    if (cur) actions.push({ label: "Take me off the list", cls: "btn ghost", run: () => {
+      state.interest[a.id] = { removed: true, sent: false }; save(); renderAddons(); void sendInterest();
+    } });
+    actions.push({ label: "Cancel", cls: "btn ghost" });
+    openModal({
+      title: a.name, art: svgIcon(QUEST_ICONS[a.icon]),
+      body: [a.desc, make("h3", "q-title", "What would you pay for this?"), price.row, lbl, note,
+        make("p", "small-note", currentUser ? "This just tells us you're interested. You won't be charged."
+          : "This just tells us you're interested. You won't be charged. Sign in on the Ranks tab so we can count you.")],
+      actions
+    });
+  }
+
+  async function sendInterest() {
+    if (!supabaseClient || !currentUser || sendInterest.busy) return;
+    sendInterest.busy = true;
+    try {
+      for (const [id, v] of Object.entries(state.interest)) {
+        if (v.sent) continue;
+        const r = v.removed
+          ? await supabaseClient.from("nn_interest").delete().eq("addon", id)
+          : await supabaseClient.from("nn_interest").upsert({ user_id: currentUser.id, addon: id, price: v.price ?? null, note: v.note || null, updated_at: new Date().toISOString() }, { onConflict: "user_id,addon" });
+        if (r.error) { console.warn("Interest not sent yet:", r.error.message); continue; }
+        if (v.removed) delete state.interest[id]; else v.sent = true;
+        save();
+      }
+    } finally { sendInterest.busy = false; }
   }
 
   function toggleHabit(id, el) {

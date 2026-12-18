@@ -412,6 +412,12 @@ details.more summary { cursor: pointer; font-weight: 900; color: var(--ink-2); }
 .prog-num small.up { color: #1f7a35; }
 .prog-num small.down { color: #b23b2e; }
 .prog-row .timer-bar { height: 10px; }
+.addons { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.addon h3 { font-size: 17px; }
+.addon .sub { margin-top: 2px; }
+.addon.picked { border-color: #b6ecc0; background: #f4fdf5; }
+.addon-note { font-size: 13px; font-weight: 900; color: #1f7a35; margin-top: 4px; }
+@media (max-width: 520px) { .addon { grid-template-columns: 52px minmax(0, 1fr); } .addon .r-art { width: 52px; height: 52px; } .addon > .btn { grid-column: 1 / -1; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
