@@ -32,6 +32,58 @@
   };
   const GOAL_LOCK_DAYS = 99, GOAL_GRACE_DAYS = 3, WAKE_GRACE_MIN = 60;
   const ACTIVITY_TYPES = ["Walk", "Run", "Gym", "Bike", "Sports", "Yoga", "Swim", "Hike", "Other"];
+
+  // Reflection. The daily Reflect habit asks two quick questions (kept on this phone).
+  // Check-ins at day 1, 30, 90, 180 and 365 rate the same 8 parts of life each time, so change can be measured.
+  const MOODS = ["Great", "Good", "Okay", "Low", "Rough"];
+  const BEAT = ["Exceeded them", "Met them", "Not today"];
+  const LIFE_AREAS = ["Energy", "Sleep", "Mood", "Confidence", "Calm", "Fitness", "Focus", "Relationships"];
+  const FEEL = ["Much worse", "A bit worse", "About the same", "A bit better", "Much better"];
+  const EXPECT = ["Fell short", "Met them", "Exceeded them", "Blew them away"];
+  const HABIT_NAMES = REQUIRED_HABITS.map((h) => h.name);
+  const RATE_NOW = { type: "ratings", q: "Rate your life right now", hint: "1 = struggling, 5 = thriving" };
+  const NPS = { type: "nps", key: "nps", q: "How likely are you to recommend Non Negotiables to a friend?" };
+  const FEEL_Q = { type: "choice", key: "feel", q: "How do you feel compared to when you started?", options: FEEL };
+  const EXPECT_Q = { type: "choice", key: "expectations", q: "Has Non Negotiables met your expectations?", options: EXPECT };
+  const STORY_OK = { type: "consent", key: "story_ok", q: "You can share my answers as a story (first name only)." };
+  const CHECKINS = [
+    { day: 0, name: "Starting point", intro: "Where are you today? We'll ask again at 30 days so you can see how far you've come.", qs: [
+      RATE_NOW,
+      { type: "text", q: "Why did you start Non Negotiables?" },
+      { type: "text", q: "What would make the next 30 days a win for you?" },
+      { type: "choice", q: "Which non-negotiable will be hardest for you?", options: HABIT_NAMES }] },
+    { day: 30, name: "30-day check-in", intro: "30 days in. Let's see what's changed.", qs: [
+      RATE_NOW, FEEL_Q, EXPECT_Q,
+      { type: "choice", q: "Which non-negotiable made the biggest difference?", options: HABIT_NAMES },
+      { type: "choice", q: "Which one has been hardest?", options: HABIT_NAMES },
+      { type: "text", q: "What almost made you quit?" },
+      NPS,
+      { type: "text", q: "What's one thing we should add or change?" }] },
+    { day: 90, name: "90-day check-in", intro: "90 days. This is where habits become who you are.", qs: [
+      RATE_NOW, FEEL_Q, EXPECT_Q,
+      { type: "choice", q: "Which habit feels automatic now?", options: HABIT_NAMES },
+      { type: "choice", q: "Are your goals still the right level?", options: ["Too easy", "Just right", "Too hard"] },
+      { type: "text", q: "What has changed in your life outside the app?" },
+      { type: "choice", key: "worth_it", q: "Is Non Negotiables worth $9.99 a month to you?", options: ["Yes, easily", "Maybe", "Not yet"] },
+      NPS,
+      { type: "text", q: "What should we add or change?" }] },
+    { day: 180, name: "6-month check-in", intro: "Half a year of keeping your word. Tell us about it.", qs: [
+      RATE_NOW, FEEL_Q, EXPECT_Q,
+      { type: "text", q: "What's your biggest win in the last 6 months?" },
+      { type: "choice", q: "What keeps you going most?", options: ["My streak", "Points and badges", "Rewards", "The leaderboard", "The Viking", "How I feel"] },
+      { type: "text", q: "What helps you on hard days?" },
+      NPS,
+      { type: "text", q: "What would you tell someone on day 1?" },
+      STORY_OK] },
+    { day: 365, name: "1-year check-in", intro: "One full year. You're a different person. Let's write it down.", qs: [
+      RATE_NOW, FEEL_Q, EXPECT_Q,
+      { type: "text", q: "How are you different from a year ago?" },
+      { type: "text", q: "What's your proudest moment this year?" },
+      { type: "choice", q: "Which non-negotiable mattered most?", options: HABIT_NAMES },
+      { type: "choice", q: "Will you keep going next year?", options: ["Yes", "Maybe", "No"] },
+      { type: "text", q: "What would make year two even better?" },
+      NPS, STORY_OK] }
+  ];
   const QUEST_ICONS = {
     sun: '<circle cx="16" cy="16" r="6" fill="#ffc21a"/><g stroke="#ff9a1a" stroke-width="2.6" stroke-linecap="round"><path d="M16 3v4M16 25v4M3 16h4M25 16h4M6.8 6.8l2.8 2.8M22.4 22.4l2.8 2.8M6.8 25.2l2.8-2.8M22.4 9.6l2.8-2.8"/></g>',
     drop: '<path d="M16 4c5 7 8 11 8 15a8 8 0 0 1-16 0c0-4 3-8 8-15z" fill="#5cc8ff" stroke="#2a9fd8" stroke-width="2"/><path d="M12 19a4 4 0 0 0 4 4" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
@@ -97,7 +149,7 @@
     }
     const base = freshState();
     s.log ||= {}; s.freezes ||= base.freezes; s.freezes.planned ||= []; s.freezes.auto ||= [];
-    s.claims ||= {}; s.seenBadges ||= []; s.notified ||= {}; s.goals ||= {}; s.activity ||= {};
+    s.claims ||= {}; s.seenBadges ||= []; s.notified ||= {}; s.goals ||= {}; s.activity ||= {}; s.reflections ||= {}; s.checkins ||= {};
     s.settings = { ...base.settings, ...(s.settings || {}) };
 
     // required habits always exist
@@ -146,6 +198,10 @@
   const fmtTime = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
   const habitName = (req) => (req.id === "required-meditate" ? goalOf(req.id).style : req.name);
   function goalText(id) {
+    if (id === "required-reflect") {
+      const r = state.reflections[today()];
+      return r?.mood ? `Feeling ${r.mood.toLowerCase()}${r.beat ? ` · ${r.beat}` : ""}` : "How do you feel?";
+    }
     const g = goalOf(id); if (!g) return "";
     const lvl = g.level ? ` · ${LEVEL_NAMES[g.level]}` : "";
     if (g.def.kind === "wake") return `Up by ${fmtTime(g.value)}${lvl}`;
@@ -344,6 +400,11 @@
     }
     const setup = $("goal-setup");
     if (setup) setup.hidden = Boolean(state.goalsChosen);
+    const due = dueCheckin(), rb = $("checkin-due");
+    if (rb) {
+      rb.hidden = !due || state.checkinSnooze === today();
+      if (due) { $("checkin-due-title").textContent = `Your ${due.name.toLowerCase()} is ready`; $("checkin-due-text").textContent = due.day ? "A few questions. See how far you've come." : "Rate where you are today, so you can see how far you go."; }
+    }
 
     // extra habits
     const groups = $("habit-groups"); groups.replaceChildren();
@@ -508,6 +569,7 @@
   // ---------------------------------------------------------------- goals: tap, timers, activity, editor
   function questTap(id, el) {
     const t = today(), def = GOALS[id];
+    if (id === "required-reflect" && !isDone(t, id)) return openReflect(id, el);
     if (isDone(t, id) || !def) return toggleHabit(id, el);
     if (def.kind === "wake") {
       if (wakeWindowClosed()) {
@@ -624,6 +686,133 @@
         say("Goals set. A Viking keeps his word. Let's go!"); viking?.cheer?.();
       } }, { label: "Cancel", cls: "btn ghost" }]
     });
+  }
+
+  function chipGroup(options, pick, cls = "seg") {
+    const row = make("div", cls); let value = null;
+    options.forEach((o) => {
+      const c = make("button", "opt", String(o)); c.type = "button";
+      c.addEventListener("click", () => { value = o; row.querySelectorAll(".opt").forEach((x) => x.classList.toggle("on", x === c)); pick?.(o); });
+      row.append(c);
+    });
+    return { row, get: () => value };
+  }
+
+  function openReflect(id, el) {
+    const mood = chipGroup(MOODS), beat = chipGroup(BEAT);
+    const lbl = make("label", "lbl", "What went well? What will you do better tomorrow?"); lbl.htmlFor = "reflect-note";
+    const note = make("textarea", "field"); note.id = "reflect-note"; note.rows = 3; note.maxLength = 1000;
+    openModal({
+      title: "Reflect", art: svgIcon(QUEST_ICONS.pen),
+      body: [make("h3", "q-title", "How do you feel?"), mood.row, make("h3", "q-title", "Did you exceed your expectations today?"), beat.row, lbl, note,
+        make("p", "small-note", "Only you can see this. It stays on this phone.")],
+      actions: [{ label: "Save reflection", cls: "btn moss", run: () => {
+        state.reflections[today()] = { mood: mood.get(), beat: beat.get(), note: note.value.trim().slice(0, 1000) }; save();
+        if (!isDone(today(), id)) toggleHabit(id, document.querySelector(`.quest[data-id="${id}"]`) || el); else refresh();
+        if (beat.get() === "Exceeded them") say("You beat your own expectations. That's how legends are made!");
+      } }, { label: "Just check it off", cls: "btn ghost", run: () => toggleHabit(id, el) }]
+    });
+  }
+
+  const daysIn = () => Math.round((parseKey(today()) - parseKey(state.startDate)) / 864e5) + 1;
+  function dueCheckin() {
+    const n = daysIn();
+    const open = CHECKINS.filter((c) => c.day <= n && !(c.day === 0 && n >= 30));
+    const last = open[open.length - 1];
+    if (!last || state.checkins[last.day]) return null;
+    if (CHECKINS.some((c) => c.day > last.day && state.checkins[c.day])) return null;
+    return last;
+  }
+
+  function openCheckin(c) {
+    const getters = [], body = [make("p", "", c.intro)];
+    c.qs.forEach((q) => {
+      const box = make("div", "goal-row");
+      if (q.type === "consent") {
+        const lab = make("label", "consent"), cb = make("input"); cb.type = "checkbox";
+        lab.append(cb, make("span", "", q.q)); box.append(lab);
+        getters.push(() => ({ q, a: cb.checked })); body.push(box); return;
+      }
+      box.append(make("h3", "q-title", q.q));
+      if (q.type === "ratings") {
+        if (q.hint) box.append(make("p", "small-note", q.hint));
+        const vals = {};
+        LIFE_AREAS.forEach((area) => {
+          const r = make("div", "rate-row"); r.append(make("span", "rate-name", area));
+          const g = chipGroup([1, 2, 3, 4, 5], (v) => (vals[area] = v), "rate-btns");
+          g.row.setAttribute("role", "group"); g.row.setAttribute("aria-label", area);
+          r.append(g.row); box.append(r);
+        });
+        getters.push(() => ({ q, a: { ...vals } }));
+      } else if (q.type === "text") {
+        const t = make("textarea", "field"); t.rows = 3; t.maxLength = 2000; t.setAttribute("aria-label", q.q);
+        box.append(t); getters.push(() => ({ q, a: t.value.trim().slice(0, 2000) }));
+      } else {
+        const g = chipGroup(q.type === "nps" ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : q.options, null, q.type === "nps" ? "seg nps" : "seg");
+        if (q.type === "nps") box.append(g.row, make("p", "small-note", "0 = not at all, 10 = definitely"));
+        else box.append(g.row);
+        getters.push(() => ({ q, a: g.get() }));
+      }
+      body.push(box);
+    });
+    body.push(make("p", "small-note", currentUser
+      ? "Your answers go to the Non Negotiables team to help make the app better."
+      : "Saved on this phone. Sign in on the Ranks tab and they'll be sent to the Non Negotiables team to help make the app better."));
+    openModal({
+      title: c.name, body,
+      actions: [{ label: "Send my answers", cls: "btn", run: () => {
+        const res = getters.map((g) => g());
+        const rec = { day: c.day, at: today(), ratings: {}, answers: [], sent: false };
+        for (const { q, a } of res) {
+          if (q.type === "ratings") rec.ratings = a;
+          else if (q.key) rec[q.key] = a;
+          if (q.type !== "ratings" && a !== null && a !== "") rec.answers.push({ q: q.q, a });
+        }
+        state.checkins[c.day] = rec; state.checkinSnooze = null; save(); refresh();
+        void sendCheckins();
+        showProgress(c);
+      } }, { label: "Later", cls: "btn ghost", run: () => { state.checkinSnooze = today(); save(); refresh(); } }]
+    });
+  }
+
+  function showProgress(c) {
+    const now = state.checkins[c.day]?.ratings || {};
+    const first = CHECKINS.map((x) => state.checkins[x.day]).find((r) => r && r.day < c.day && Object.keys(r.ratings || {}).length);
+    if (!first || !Object.keys(now).length) {
+      say(c.day ? "Thanks, warrior. Your words make this app better." : "Starting point saved. Now let's go change your life!");
+      viking?.cheer?.(); return;
+    }
+    const list = make("ul", "then-now");
+    LIFE_AREAS.forEach((area) => {
+      const a = first.ratings[area], b = now[area]; if (!a || !b) return;
+      const li = make("li", b > a ? "up" : b < a ? "down" : "");
+      li.append(make("span", "", area), make("b", "", `${a} → ${b}`));
+      list.append(li);
+    });
+    const gained = LIFE_AREAS.filter((x) => now[x] > (first.ratings[x] || 9)).length;
+    celebrateLater(() => openModal({
+      title: "You then vs. you now", viking: true,
+      body: [gained ? `${gained} of ${LIFE_AREAS.length} parts of your life went up since ${first.day ? `day ${first.day}` : "day 1"}.` : "Keep going. Change takes time, and you're showing up.", list],
+      actions: [{ label: "Keep going", cls: "btn" }],
+      onOpen: (v) => gained && setTimeout(() => v?.celebrate(), 250)
+    }));
+  }
+
+  async function sendCheckins() {
+    if (!supabaseClient || !currentUser || sendCheckins.busy) return;
+    sendCheckins.busy = true;
+    try {
+      for (const rec of Object.values(state.checkins)) {
+        if (rec.sent) continue;
+        const { error } = await supabaseClient.from("nn_feedback").insert({
+          milestone: rec.day, ratings: rec.ratings, answers: rec.answers,
+          feel: rec.feel ?? null, expectations: rec.expectations ?? null, nps: rec.nps ?? null,
+          worth_it: rec.worth_it ?? null, story_ok: Boolean(rec.story_ok)
+        });
+        if (!error || error.code === "23505") { rec.sent = true; save(); }
+        else console.warn("Check-in not sent yet:", error.message);
+      }
+    } finally { sendCheckins.busy = false; }
   }
 
   function toggleHabit(id, el) {
@@ -923,6 +1112,7 @@
     } finally {
       syncNow.busy = false;
     }
+    void sendCheckins();
     await loadMyStats();
     if (hasJoined) await loadLeaderboard().catch((e) => console.warn(e));
   }
@@ -1105,6 +1295,7 @@
   $("use-freeze-today").addEventListener("click", toggleFreezeToday);
   $("open-goals").addEventListener("click", openGoals);
   $("goal-setup-btn").addEventListener("click", openGoals);
+  $("checkin-due-btn").addEventListener("click", () => { const c = dueCheckin(); if (c) openCheckin(c); });
   $("freeze-form").addEventListener("submit", planFreeze);
   $("freeze-start").addEventListener("change", () => { $("freeze-end").min = $("freeze-start").value; if (!$("freeze-end").value || $("freeze-end").value < $("freeze-start").value) $("freeze-end").value = $("freeze-start").value; });
   $("auto-freeze").addEventListener("change", (e) => { state.settings.autoFreeze = e.target.checked; save(); });

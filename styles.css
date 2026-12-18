@@ -387,6 +387,22 @@ details.more summary { cursor: pointer; font-weight: 900; color: var(--ink-2); }
 .timer-bar i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, var(--gold), var(--ember)); transition: width .25s linear; }
 .timer .btn { min-width: 180px; }
 
+.checkin-due { background: #eafbea; border-color: #b6ecc0; }
+.q-title { font-size: 16px; margin: 14px 0 8px; text-align: left; }
+.modal-card label.lbl { text-align: left; }
+.goal-row .q-title { margin-top: 0; }
+.modal-card textarea.field { width: 100%; resize: vertical; min-height: 80px; }
+.rate-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.rate-name { font-weight: 800; font-size: 14px; color: var(--ink-2); }
+.rate-btns { display: flex; gap: 6px; }
+.rate-btns .opt, .seg.nps .opt { min-width: 40px; min-height: 40px; padding: 0; }
+.seg.nps { gap: 6px; }
+.consent { display: flex; gap: 10px; align-items: flex-start; text-align: left; font-weight: 800; color: var(--ink-2); }
+.consent input { width: 22px; height: 22px; flex: none; margin-top: 1px; accent-color: var(--fjord); }
+.then-now { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; text-align: left; }
+.then-now li { display: flex; justify-content: space-between; padding: 8px 12px; border-radius: 12px; background: #f3f6fa; font-weight: 800; }
+.then-now li.up { background: #eafbea; color: #1f7a35; }
+.then-now li.down { background: #fff1f0; color: #b23b2e; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
