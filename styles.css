@@ -195,8 +195,8 @@ button { cursor: pointer; }
 .quest:active { transform: translateY(4px); box-shadow: 0 0 0 var(--line); }
 .quest .q-icon { width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; flex: none; background: #eef4fb; }
 .quest .q-icon svg { width: 26px; height: 26px; }
-.quest .q-name { font-weight: 900; line-height: 1.2; }
-.quest .q-sub { font-size: 13px; font-weight: 800; color: var(--muted); }
+.quest .q-name { display: block; font-weight: 900; line-height: 1.2; }
+.quest .q-sub { display: block; margin-top: 2px; font-size: 13px; font-weight: 800; color: var(--muted); }
 .quest .q-check {
   margin-left: auto; width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--line); flex: none;
   display: grid; place-items: center; color: #fff; transition: background .2s, border-color .2s, transform .3s cubic-bezier(.3,1.8,.5,1);
