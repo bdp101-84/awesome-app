@@ -7,7 +7,7 @@ The browser calls the `claude-chat` Supabase Edge Function with the signed-in us
 In the Supabase Dashboard, open **Edge Functions → Secrets** and add:
 
 - `ANTHROPIC_API_KEY`: your Anthropic API key.
-- `APP_ORIGIN`: the exact HTTPS origin serving Non Negotiable Habit Tracker, with no path or trailing slash. For a GitHub Pages project site, this is usually `https://bdp101-84.github.io`; use your actual site origin if it differs.
+- `APP_ORIGIN`: the exact HTTPS origin serving Non Negotiables Habit Tracker, with no path or trailing slash. For a GitHub Pages project site, this is usually `https://bdp101-84.github.io`; use your actual site origin if it differs.
 
 Supabase provides the function with its project URL and publishable/secret API keys. The function supports both the current `SUPABASE_PUBLISHABLE_KEYS` / `SUPABASE_SECRET_KEYS` variables and the legacy anon/service-role variables. Never copy a Supabase secret/service-role key into the page.
 
@@ -31,6 +31,6 @@ Keep JWT verification enabled (the default). The function also verifies the user
 
 In `index.html`, replace `YOUR_SUPABASE_PROJECT_URL` and `YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY` with the project URL and publishable key from Supabase **Project Settings → API**. These are client-side values; do not use a secret/service-role key here.
 
-Serve Non Negotiable Habit Tracker over HTTPS from the same origin configured in `APP_ORIGIN`. Create or sign into an account in the leaderboard section; joining the leaderboard is not required to chat. After confirming the account if email confirmation is enabled, choose a model and send a message.
+Serve Non Negotiables Habit Tracker over HTTPS from the same origin configured in `APP_ORIGIN`. Create or sign into an account in the leaderboard section; joining the leaderboard is not required to chat. After confirming the account if email confirmation is enabled, choose a model and send a message.
 
 Chat history is kept in page memory and clears when the page reloads. Messages are sent to Anthropic for a reply. The server allows up to 50 requests per signed-in user per UTC day and limits message size and conversation length. Configure any Anthropic spend controls available to your account as an additional safeguard.

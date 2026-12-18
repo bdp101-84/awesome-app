@@ -1,6 +1,6 @@
 {
-  "name": "Non Negotiable Habit Tracker",
-  "short_name": "Non Negotiable",
+  "name": "Non Negotiables Habit Tracker",
+  "short_name": "Non Negotiables",
   "description": "Keep your daily non-negotiables, build a streak, earn badges and rewards.",
   "start_url": "./",
   "scope": "./",

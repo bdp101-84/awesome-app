@@ -1,4 +1,4 @@
--- Non Negotiable: rewards + season points.
+-- Non Negotiables: rewards + season points.
 -- Run this once in Supabase: SQL Editor -> New query -> paste -> Run.
 -- Safe to run more than once.
 

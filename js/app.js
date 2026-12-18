@@ -1,4 +1,4 @@
-// Non Negotiable Habit Tracker — app logic
+// Non Negotiables Habit Tracker — app logic
 (() => {
   // ---------------------------------------------------------------- config
   const STORAGE_KEY = "daily-rhythm-data";
@@ -46,7 +46,7 @@
   const REWARDS = [
     { id: "shoutout", days: 30, name: "Shout-out", desc: "We celebrate you by name on our socials and in the app.", art: "megaphone" },
     { id: "sticker", days: 90, name: "Viking sticker pack", desc: "Die-cut stickers mailed to your door.", art: "sticker" },
-    { id: "tshirt", days: 180, name: "Non Negotiable T-shirt", desc: "Can't be bought. Only earned.", art: "shirt" }
+    { id: "tshirt", days: 180, name: "Non Negotiables T-shirt", desc: "Can't be bought. Only earned.", art: "shirt" }
   ];
   const REWARD_ART = {
     megaphone: '<path d="M6 18v-6l16-7v20L6 18z" fill="#ff7a1a" stroke="#d65a00" stroke-width="2" stroke-linejoin="round"/><path d="M8 18l2 7h4l-2-7" fill="#ffc21a" stroke="#d65a00" stroke-width="2" stroke-linejoin="round"/><path d="M26 11c2 2 2 6 0 8" stroke="#d65a00" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
