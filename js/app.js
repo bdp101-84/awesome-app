@@ -206,6 +206,10 @@
   // ---------------------------------------------------------------- viking
   const viking = window.createViking ? window.createViking($("viking-stage"), { confettiHost: document.body }) : null;
   const say = (text) => { $("viking-message").textContent = text; };
+  // Daily Viking wisdom: the same quote for everyone on a given day.
+  const QUOTES = window.VIKING_QUOTES || ["Skål! Let's keep today's oath."];
+  const quoteFor = (d) => { const n = Math.round((parseKey(d) - parseKey("2026-01-01")) / 864e5); return QUOTES[((n % QUOTES.length) + QUOTES.length) % QUOTES.length]; };
+  $("viking-stage").addEventListener("click", () => say(`“${quoteFor(today())}”`));
 
   // ---------------------------------------------------------------- modal
   let modalViking = null;
@@ -607,7 +611,8 @@
         const id = (Y * 10000 + M * 100 + D) * 10;
         const left = i === 0 ? REQUIRED_IDS.filter((x) => !isDone(t, x)).length : REQUIRED_IDS.length;
         const line = i === 0 && G.streak > 0 ? `Your ${G.streak}-day streak is on the line!` : "Your Viking is waiting. Keep the streak alive!";
-        const at = new Date(Y, M - 1, D, h, m), last = new Date(Y, M - 1, D, 21, 30);
+        const at = new Date(Y, M - 1, D, h, m), last = new Date(Y, M - 1, D, 21, 30), morning = new Date(Y, M - 1, D, 8, 0);
+        if (morning > now && morning < at) list.push({ id: id + 3, title: "Today's Viking wisdom", body: quoteFor(d), schedule: { at: morning, allowWhileIdle: true } });
         if (at > now) list.push({ id: id + 1, title: "Non Negotiables", body: `${plural(left, "non-negotiable")} left today. ${line}`, schedule: { at, allowWhileIdle: true } });
         if (last > at && last > now) list.push({ id: id + 2, title: "Last call, Viking!", body: "A few hours left today. Finish your non-negotiables and keep your streak.", schedule: { at: last, allowWhileIdle: true } });
       }
@@ -911,8 +916,7 @@
     } else if (isPerfect(t)) {
       say(`Oath kept today. ${plural(G.streak, "day")} strong!`);
     } else {
-      const left = REQUIRED_IDS.filter((id) => !isDone(t, id)).length;
-      say(G.streak > 0 ? `Day ${G.streak + 1} awaits! ${left} non-negotiables to go.` : `Skål! Tap your ${left} non-negotiables to start your streak.`);
+      say(`“${quoteFor(t)}”`);
       setTimeout(() => viking?.wave(), 900);
     }
   }
