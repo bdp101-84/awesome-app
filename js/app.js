@@ -21,6 +21,17 @@
     { id: "required-reflect", name: "Reflect", icon: "pen" }
   ];
   const REQUIRED_IDS = REQUIRED_HABITS.map((h) => h.id);
+  // Personal goals for some non-negotiables. A goal locks for 99 successful days (with 3 days to change your mind).
+  const LEVEL_NAMES = { advanced: "Advanced", intermediate: "Intermediate", beginner: "Beginner" };
+  const GOALS = {
+    "required-wake-up-early": { kind: "wake", levels: { advanced: "04:00", intermediate: "05:00", beginner: "06:00" }, blurb: { beginner: "Still crushing it" } },
+    "required-read": { kind: "timer", levels: { advanced: 20, intermediate: 15, beginner: 10 } },
+    "required-stretch": { kind: "timer", fixed: 10 },
+    "required-meditate": { kind: "timer", levels: { advanced: 10, beginner: 5 }, styles: ["Meditate", "Sit still"] },
+    "required-be-active": { kind: "activity" }
+  };
+  const GOAL_LOCK_DAYS = 99, GOAL_GRACE_DAYS = 3, WAKE_GRACE_MIN = 60;
+  const ACTIVITY_TYPES = ["Walk", "Run", "Gym", "Bike", "Sports", "Yoga", "Swim", "Hike", "Other"];
   const QUEST_ICONS = {
     sun: '<circle cx="16" cy="16" r="6" fill="#ffc21a"/><g stroke="#ff9a1a" stroke-width="2.6" stroke-linecap="round"><path d="M16 3v4M16 25v4M3 16h4M25 16h4M6.8 6.8l2.8 2.8M22.4 22.4l2.8 2.8M6.8 25.2l2.8-2.8M22.4 9.6l2.8-2.8"/></g>',
     drop: '<path d="M16 4c5 7 8 11 8 15a8 8 0 0 1-16 0c0-4 3-8 8-15z" fill="#5cc8ff" stroke="#2a9fd8" stroke-width="2"/><path d="M12 19a4 4 0 0 0 4 4" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
@@ -86,7 +97,7 @@
     }
     const base = freshState();
     s.log ||= {}; s.freezes ||= base.freezes; s.freezes.planned ||= []; s.freezes.auto ||= [];
-    s.claims ||= {}; s.seenBadges ||= []; s.notified ||= {};
+    s.claims ||= {}; s.seenBadges ||= []; s.notified ||= {}; s.goals ||= {}; s.activity ||= {};
     s.settings = { ...base.settings, ...(s.settings || {}) };
 
     // required habits always exist
@@ -125,6 +136,39 @@
   const isDone = (d, id) => (state.log[d] || []).includes(id);
   const isPerfect = (d) => REQUIRED_IDS.every((id) => isDone(d, id));
   const isFrozen = (d) => state.freezes.planned.includes(d) || state.freezes.auto.includes(d);
+  // ---- goals
+  const goalOf = (id) => {
+    const def = GOALS[id]; if (!def) return null;
+    const g = state.goals[id] || {};
+    const level = def.levels ? (def.levels[g.level] !== undefined ? g.level : "beginner") : null;
+    return { def, level, setOn: g.setOn || null, style: g.style || def.styles?.[0], value: def.levels ? def.levels[level] : def.fixed };
+  };
+  const fmtTime = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+  const habitName = (req) => (req.id === "required-meditate" ? goalOf(req.id).style : req.name);
+  function goalText(id) {
+    const g = goalOf(id); if (!g) return "";
+    const lvl = g.level ? ` · ${LEVEL_NAMES[g.level]}` : "";
+    if (g.def.kind === "wake") return `Up by ${fmtTime(g.value)}${lvl}`;
+    if (g.def.kind === "timer") return `${g.value} min${lvl}`;
+    const acts = state.activity[today()] || [];
+    return acts.length ? acts.map((a) => `${a.type} · ${a.min} min`).join(", ") : "Log any activity";
+  }
+  const successSince = (id, from) => Object.keys(state.log).filter((d) => d >= from && (state.log[d] || []).includes(id)).length;
+  function goalLock(id) {
+    const g = goalOf(id);
+    if (!g?.def.levels || !g.setOn) return { locked: false };
+    const daysIn = Math.round((parseKey(today()) - parseKey(g.setOn)) / 864e5);
+    if (daysIn < GOAL_GRACE_DAYS) return { locked: false, grace: GOAL_GRACE_DAYS - daysIn };
+    const won = successSince(id, g.setOn);
+    return won >= GOAL_LOCK_DAYS ? { locked: false, earned: true } : { locked: true, won };
+  }
+  // Wake-up check-ins close an hour after the goal time, starting the day after the goal was chosen.
+  function wakeWindowClosed() {
+    const g = goalOf("required-wake-up-early");
+    if (!g.setOn || today() <= g.setOn) return false;
+    const [h, m] = g.value.split(":").map(Number), now = new Date();
+    return now.getHours() * 60 + now.getMinutes() > h * 60 + m + WAKE_GRACE_MIN;
+  }
   const freezesUsedIn = (year) => [...new Set([...state.freezes.planned, ...state.freezes.auto])].filter((d) => yearOf(d) === year).length;
   const freezesLeft = (year = yearOf(today())) => Math.max(0, FREEZES_PER_YEAR - freezesUsedIn(year));
 
@@ -290,14 +334,16 @@
       b.dataset.id = req.id;
       const icon = make("span", "q-icon"); icon.innerHTML = svgIcon(QUEST_ICONS[req.icon]);
       const text = make("span");
-      text.append(make("span", "q-name", habit?.name || req.name));
-      const hs = habitStreak(req.id);
-      text.append(make("span", "q-sub", hs ? `🔥 ${plural(hs, "day")}` : "+10 pts"));
+      text.append(make("span", "q-name", req.id === "required-meditate" ? habitName(req) : habit?.name || req.name));
+      const hs = habitStreak(req.id), gt = goalText(req.id);
+      text.append(make("span", "q-sub", [gt, hs ? `🔥 ${plural(hs, "day")}` : (gt ? "" : "+10 pts")].filter(Boolean).join(" · ")));
       const check = make("span", "q-check"); check.innerHTML = useIcon("i-check", "");
       b.append(icon, text, check);
-      b.addEventListener("click", () => toggleHabit(req.id, b));
+      b.addEventListener("click", () => questTap(req.id, b));
       li.append(b); list.append(li);
     }
+    const setup = $("goal-setup");
+    if (setup) setup.hidden = Boolean(state.goalsChosen);
 
     // extra habits
     const groups = $("habit-groups"); groups.replaceChildren();
@@ -457,6 +503,127 @@
     const f = make("div", "floater", text);
     f.style.left = `${r.left + r.width - 30}px`; f.style.top = `${r.top}px`;
     document.body.append(f); setTimeout(() => f.remove(), 1000);
+  }
+
+  // ---------------------------------------------------------------- goals: tap, timers, activity, editor
+  function questTap(id, el) {
+    const t = today(), def = GOALS[id];
+    if (isDone(t, id) || !def) return toggleHabit(id, el);
+    if (def.kind === "wake") {
+      if (wakeWindowClosed()) {
+        const g = goalOf(id);
+        return openModal({ title: "Check-in closed for today", art: svgIcon(QUEST_ICONS.sun), body: [`Your goal is up by ${fmtTime(g.value)}. Wake-up check-ins close an hour after that.`, "Tomorrow, check in as soon as you're up!"] });
+      }
+      return toggleHabit(id, el);
+    }
+    if (def.kind === "timer") return openTimer(id, el);
+    if (def.kind === "activity") return openActivity(id, el);
+  }
+
+  let activeTimer = null;
+  function openTimer(id, el) {
+    const g = goalOf(id), req = REQUIRED_HABITS.find((h) => h.id === id), total = g.value * 60;
+    if (!activeTimer || activeTimer.id !== id) activeTimer = { id, total, left: total, endsAt: 0, running: false };
+    const T = activeTimer;
+    const clock = make("div", "timer-clock"), bar = make("div", "timer-bar"), fill = make("i"); bar.append(fill);
+    const startBtn = make("button", "btn", "Start"); startBtn.type = "button";
+    const skip = make("button", "link-btn", "I already did it"); skip.type = "button";
+    const wrap = make("div", "timer"); wrap.append(clock, bar, startBtn, skip);
+    const left = () => (T.running ? Math.max(0, (T.endsAt - Date.now()) / 1000) : T.left);
+    const draw = () => {
+      const s = Math.ceil(left());
+      clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      fill.style.width = `${(1 - left() / T.total) * 100}%`;
+      startBtn.textContent = T.running ? "Pause" : T.left < T.total ? "Resume" : "Start";
+    };
+    const finish = () => {
+      clearInterval(T.tick); activeTimer = null; closeModal();
+      if (!isDone(today(), id)) toggleHabit(id, document.querySelector(`.quest[data-id="${id}"]`) || el);
+    };
+    startBtn.addEventListener("click", () => {
+      if (T.running) { T.left = left(); T.running = false; clearInterval(T.tick); }
+      else { T.endsAt = Date.now() + T.left * 1000; T.running = true; sfx.check(); }
+      draw();
+    });
+    skip.addEventListener("click", finish);
+    clearInterval(T.tick);
+    T.tick = setInterval(() => {
+      if ($("modal").hidden || !clock.isConnected) { if (T.running) return; clearInterval(T.tick); return; }
+      draw(); if (T.running && left() <= 0) finish();
+    }, 250);
+    openModal({ title: `${habitName(req)} · ${g.value} min`, body: [wrap, "Keep the app open. Your Viking checks it off when time's up."], viking: true, actions: [{ label: "Close", cls: "btn ghost" }] });
+    draw();
+  }
+
+  function openActivity(id, el) {
+    let type = ACTIVITY_TYPES[0];
+    const chips = make("div", "chips-row");
+    ACTIVITY_TYPES.forEach((a) => {
+      const c = make("button", `opt${a === type ? " on" : ""}`, a); c.type = "button";
+      c.addEventListener("click", () => { type = a; chips.querySelectorAll(".opt").forEach((x) => x.classList.toggle("on", x === c)); });
+      chips.append(c);
+    });
+    const lbl = make("label", "lbl", "Minutes"); lbl.htmlFor = "activity-min";
+    const min = make("input", "field"); min.id = "activity-min"; min.type = "number"; min.min = "1"; min.max = "600"; min.value = "30"; min.inputMode = "numeric";
+    openModal({
+      title: "Log your activity", art: svgIcon(QUEST_ICONS.run),
+      body: [chips, lbl, min, make("p", "small-note", "Coming with the App Store version: pull workouts straight from Apple Health.")],
+      actions: [{ label: "Log it", cls: "btn moss", run: () => {
+        const m = Math.max(1, Math.min(600, Math.round(Number(min.value) || 0)));
+        (state.activity[today()] ||= []).push({ type, min: m }); save();
+        if (!isDone(today(), id)) toggleHabit(id, document.querySelector(`.quest[data-id="${id}"]`) || el); else refresh();
+      } }, { label: "Cancel", cls: "btn ghost" }]
+    });
+  }
+
+  function openGoals() {
+    const picks = {}, rows = [];
+    for (const id of Object.keys(GOALS)) {
+      const def = GOALS[id]; if (!def.levels && !def.styles) continue;
+      const g = goalOf(id), lock = goalLock(id), req = REQUIRED_HABITS.find((h) => h.id === id);
+      picks[id] = { level: g.level, style: g.style };
+      const box = make("div", "goal-row");
+      box.append(make("h3", "", req.id === "required-meditate" ? "Meditate or sit still" : req.name));
+      if (def.styles) {
+        const st = make("div", "seg");
+        def.styles.forEach((name) => {
+          const o = make("button", `opt${name === g.style ? " on" : ""}`, name); o.type = "button";
+          o.addEventListener("click", () => { picks[id].style = name; st.querySelectorAll(".opt").forEach((x) => x.classList.toggle("on", x === o)); });
+          st.append(o);
+        });
+        box.append(st);
+      }
+      const seg = make("div", "seg");
+      Object.entries(def.levels).forEach(([lv, val]) => {
+        const label = `${LEVEL_NAMES[lv]} · ${def.kind === "wake" ? fmtTime(val) : `${val} min`}`;
+        const o = make("button", `opt${lv === g.level ? " on" : ""}`, label); o.type = "button";
+        o.disabled = lock.locked && lv !== g.level;
+        o.addEventListener("click", () => { picks[id].level = lv; seg.querySelectorAll(".opt").forEach((x) => x.classList.toggle("on", x === o)); });
+        seg.append(o);
+      });
+      box.append(seg);
+      const note = lock.locked ? `Locked. ${lock.won} of ${GOAL_LOCK_DAYS} successful days. You can change it after ${GOAL_LOCK_DAYS - lock.won} more.`
+        : lock.earned ? `You earned it: ${GOAL_LOCK_DAYS}+ successful days. Level up or adjust anytime.`
+        : lock.grace ? `You can still change this for ${plural(lock.grace, "day")}. Then it locks for ${GOAL_LOCK_DAYS} successful days.`
+        : `Pick your level. It locks for ${GOAL_LOCK_DAYS} successful days, so choose one you can keep.`;
+      if (def.blurb?.[g.level]) box.append(make("p", "small-note", `${LEVEL_NAMES[g.level]}: ${def.blurb[g.level]}`));
+      box.append(make("p", `small-note${lock.locked ? " locked" : ""}`, note));
+      rows.push(box);
+    }
+    rows.push(make("p", "small-note", "Stretch is 10 minutes for everyone. Be active counts any workout you log. Wake-up check-ins close an hour after your goal time."));
+    openModal({
+      title: "My goals", body: rows,
+      actions: [{ label: "Save goals", cls: "btn", run: () => {
+        const t = today();
+        for (const [id, p] of Object.entries(picks)) {
+          const cur = state.goals[id] || {}, g = goalOf(id);
+          const levelChanged = p.level !== g.level || !cur.setOn;
+          state.goals[id] = { ...cur, level: p.level, style: p.style, setOn: levelChanged && !goalLock(id).locked ? t : cur.setOn };
+        }
+        state.goalsChosen = true; save(); refresh();
+        say("Goals set. A Viking keeps his word. Let's go!"); viking?.cheer?.();
+      } }, { label: "Cancel", cls: "btn ghost" }]
+    });
   }
 
   function toggleHabit(id, el) {
@@ -936,6 +1103,8 @@
     input.value = ""; save(); refresh(); input.focus();
   });
   $("use-freeze-today").addEventListener("click", toggleFreezeToday);
+  $("open-goals").addEventListener("click", openGoals);
+  $("goal-setup-btn").addEventListener("click", openGoals);
   $("freeze-form").addEventListener("submit", planFreeze);
   $("freeze-start").addEventListener("change", () => { $("freeze-end").min = $("freeze-start").value; if (!$("freeze-end").value || $("freeze-end").value < $("freeze-start").value) $("freeze-end").value = $("freeze-start").value; });
   $("auto-freeze").addEventListener("change", (e) => { state.settings.autoFreeze = e.target.checked; save(); });
