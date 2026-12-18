@@ -448,7 +448,7 @@
 
   function refresh() {
     G = compute();
-    renderTop(); renderToday(); renderSaga(); renderRewards(); renderSeason(); renderReminder(); scheduleNative();
+    renderTop(); renderToday(); renderSaga(); renderRewards(); renderSeason(); renderReminder(); scheduleNative(); queueSync();
   }
 
   // ---------------------------------------------------------------- actions
@@ -469,7 +469,7 @@
     if (habit) { habit.streak = habitStreak(id); habit.lastCompletedDate = isDone(t, id) ? t : (habit.lastCompletedDate === t ? null : habit.lastCompletedDate); }
     save();
     refresh();
-    void syncLeaderboard();
+    queueSync();
 
     if (!on) { sfx.uncheck(); return; }
     sfx.check();
@@ -653,13 +653,17 @@
 
   const AV_COLORS = ["#ff7a1a", "#2f80ed", "#3fc35b", "#a46bff", "#ff4b4b", "#1fa8a0"];
   async function loadLeaderboard() {
+    const season = yearOf(today());
+    const v = await supabaseClient.rpc("get_leaderboard", { p_season: season });
+    if (!v.error) return drawLeaderboard(v.data.map((r) => ({ ...r, score: r.points })), "pts");
     let res = await supabaseClient.from("streak_leaderboard").select(pointsColumn ? "user_id, display_name, streak_days, points, season" : "user_id, display_name, streak_days");
     if (res.error && pointsColumn) { pointsColumn = false; res = await supabaseClient.from("streak_leaderboard").select("user_id, display_name, streak_days"); }
     if (res.error) throw res.error;
-    const season = yearOf(today());
     const rows = res.data.map((r) => ({ ...r, score: pointsColumn ? (r.season === season ? r.points || 0 : 0) : r.streak_days }))
       .sort((a, b) => b.score - a.score || a.display_name.localeCompare(b.display_name));
-    const unit = pointsColumn ? "pts" : "days";
+    drawLeaderboard(rows, pointsColumn ? "pts" : "days");
+  }
+  function drawLeaderboard(rows, unit) {
     const list = $("leaderboard-list"); list.replaceChildren();
     const pod = $("podium"); pod.replaceChildren(); pod.hidden = rows.length < 2;
     if (!rows.length) { list.append(make("li", "", "No one has joined yet. Be the first!")); return; }
@@ -690,6 +694,7 @@
     updateAuthUI();
     setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
     await loadLeaderboard();
+    queueSync(0);
   }
 
   function leaderboardRow(name) {
@@ -705,10 +710,63 @@
     }
     if (error) throw error;
   }
-  async function syncLeaderboard() {
-    if (!supabaseClient || !currentUser || !hasJoined) return;
-    try { await upsertRow(currentDisplayName); await loadLeaderboard(); }
-    catch (e) { console.error(e); showNotice(`Could not update the leaderboard: ${e.message || "unexpected error"}`); }
+  // Verified check-ins: today's non-negotiables and freeze days are saved to the account.
+  // The server only accepts check-ins for today, and it counts streaks and points itself.
+  let verified = false, myStats = null;
+  function queueSync(delay = 800) {
+    if (!supabaseClient || !currentUser) return;
+    clearTimeout(queueSync.t);
+    queueSync.t = setTimeout(() => void syncNow(), delay);
+  }
+  async function syncNow() {
+    if (!supabaseClient || !currentUser || syncNow.busy) return;
+    syncNow.busy = true;
+    try {
+      const t = today(), days = [addDays(t, -1), t];
+      const { data, error } = await supabaseClient.from("checkins").select("day, habit_id").in("day", days);
+      if (error) throw error;
+      const server = new Set(data.map((r) => `${r.day}|${r.habit_id}`));
+      const local = new Set(days.flatMap((d) => (state.log[d] || []).filter((id) => REQUIRED_IDS.includes(id)).map((id) => `${d}|${id}`)));
+      for (const k of local) {
+        if (server.has(k)) continue;
+        const [day, habit_id] = k.split("|");
+        const r = await supabaseClient.from("checkins").insert({ day, habit_id });
+        if (r.error && r.error.code !== "23505") console.warn("Check-in not saved", day, habit_id, r.error.message);
+      }
+      for (const k of server) {
+        if (local.has(k)) continue;
+        const [day, habit_id] = k.split("|");
+        await supabaseClient.from("checkins").delete().eq("day", day).eq("habit_id", habit_id);
+      }
+      const since = addDays(t, -31);
+      const fz = await supabaseClient.from("freeze_days").select("day").gte("day", since);
+      if (!fz.error) {
+        const have = new Set(fz.data.map((r) => r.day));
+        const mine = new Set([...state.freezes.planned, ...state.freezes.auto].filter((d) => d >= since));
+        for (const d of mine) {
+          if (have.has(d)) continue;
+          const r = await supabaseClient.from("freeze_days").insert({ day: d, kind: d >= t ? "planned" : "auto" });
+          if (r.error) console.warn("Freeze day not saved", d, r.error.message);
+        }
+        for (const d of have) if (!mine.has(d) && d > addDays(t, 1)) await supabaseClient.from("freeze_days").delete().eq("day", d);
+      }
+      verified = true;
+    } catch (e) {
+      console.warn("Will sync check-ins later:", e.message || e);
+    } finally {
+      syncNow.busy = false;
+    }
+    await loadMyStats();
+    if (hasJoined) await loadLeaderboard().catch((e) => console.warn(e));
+  }
+  async function loadMyStats() {
+    if (!supabaseClient || !currentUser) return;
+    const { data, error } = await supabaseClient.rpc("my_stats", { p_season: yearOf(today()) });
+    if (error || !data?.[0]) return;
+    myStats = data[0];
+    let msg = `Verified: ${myStats.streak}-day streak · ${myStats.season_points.toLocaleString()} pts this season.`;
+    if (G.streak > myStats.streak) msg += " Days checked off before you signed in stay on this device and don't count for prizes.";
+    setStatus(msg);
   }
   async function joinLeaderboard() {
     const input = $("leaderboard-display-name");
@@ -782,6 +840,10 @@
     }
     try {
       const { error } = await supabaseClient.from("reward_claims").insert({ user_id: currentUser.id, reward: r.id, streak_days: G.best });
+      if (error && /Verified streak/i.test(error.message || "")) {
+        openModal({ title: "Not verified yet", body: [`Rewards are checked against the check-ins saved to your account. ${error.message}`, "Keep checking in while signed in and you'll get there!"] });
+        return;
+      }
       if (error && !/duplicate|unique/i.test(error.message || "")) throw error;
       state.claims[r.id] = today(); save(); refresh();
       openModal({ title: "Claimed!", art: svgIcon(REWARD_ART[r.art]), body: r.id === "shoutout" ? "Watch for your shout-out this week. Legend!" : "We'll email you soon to get your shipping address." });
@@ -922,7 +984,7 @@
   }
 
   setInterval(() => {
-    if (today() !== renderTimeLeft.day) { renderTimeLeft.day = today(); autoFreeze(); refresh(); }
+    if (today() !== renderTimeLeft.day) { renderTimeLeft.day = today(); autoFreeze(); refresh(); queueSync(0); }
     void checkReminder();
   }, 30000);
   renderTimeLeft.day = today();
