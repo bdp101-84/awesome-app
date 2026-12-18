@@ -159,7 +159,7 @@
     }
     const base = freshState();
     s.log ||= {}; s.freezes ||= base.freezes; s.freezes.planned ||= []; s.freezes.auto ||= [];
-    s.claims ||= {}; s.seenBadges ||= []; s.notified ||= {}; s.goals ||= {}; s.activity ||= {}; s.checkins ||= {}; s.amounts ||= {}; s.interest ||= {};
+    s.claims ||= {}; s.seenBadges ||= []; s.notified ||= {}; s.goals ||= {}; s.activity ||= {}; s.checkins ||= {}; s.amounts ||= {}; s.interest ||= {}; s.body ||= { unit: "lb", goal: "lose", target: null, entries: [], seenWins: [] };
     s.settings = { ...base.settings, ...(s.settings || {}) };
 
     // required habits always exist
@@ -563,7 +563,7 @@
 
   function refresh() {
     G = compute();
-    renderTop(); renderToday(); renderSaga(); renderRewards(); renderSeason(); renderReminder(); scheduleNative(); queueSync();
+    renderTop(); renderToday(); renderSaga(); renderBody(); renderRewards(); renderSeason(); renderReminder(); scheduleNative(); queueSync();
   }
 
   // ---------------------------------------------------------------- actions
@@ -1016,6 +1016,46 @@
   }
 
   // ---------------------------------------------------------------- reminders & notifications
+  // Nudges: noon and 5 PM if you're behind pace, then your reminder time, 9:30 PM and 11 PM while anything is left,
+  // and a note the next morning if a day was missed.
+  const PACE = [{ key: "noon", h: 12, m: 0, off: 4, expect: 3 }, { key: "afternoon", h: 17, m: 0, off: 5, expect: 5 }];
+  function timeLeftAt(dt) {
+    const mins = 24 * 60 - (dt.getHours() * 60 + dt.getMinutes());
+    return mins >= 120 ? `${Math.round(mins / 60)} hours` : `${mins} minutes`;
+  }
+  function nudgesFor(d, left) {
+    const [Y, M, D] = d.split("-").map(Number), total = REQUIRED_IDS.length, done = total - left, out = [];
+    const [rh, rm] = (state.settings.reminderTime || "19:00").split(":").map(Number);
+    const at = (h, m) => new Date(Y, M - 1, D, h, m);
+    const streakLine = d === today() && G.streak > 0 ? ` Your ${G.streak}-day streak is on the line!` : " Your Viking is waiting.";
+    for (const p of PACE) {
+      if (done >= p.expect) continue;
+      const t = at(p.h, p.m);
+      out.push({ key: p.key, off: p.off, at: t, title: "You're falling behind",
+        body: `${done} of ${total} done, ${timeLeftAt(t)} left today. Knock out ${p.expect - done} more to get back on pace.` });
+    }
+    const rt = at(rh, rm);
+    out.push({ key: "reminder", off: 1, at: rt, title: "Non Negotiables", body: `${plural(left, "non-negotiable")} left, ${timeLeftAt(rt)} to go.${streakLine}` });
+    const last = at(21, 30);
+    if (last > rt) out.push({ key: "last", off: 2, at: last, title: "Last call, Viking!", body: `${plural(left, "non-negotiable")} left and ${timeLeftAt(last)} to go. Finish strong.` });
+    const fin = at(23, 0);
+    if (fin > rt) out.push({ key: "final", off: 6, at: fin, title: "1 hour left!", body: `${plural(left, "non-negotiable")} still open. Finish now, or take a sick day to protect your streak.` });
+    return out.sort((a, b) => a.at - b.at);
+  }
+  function missedText(isToday) {
+    if (isToday && G.streak > 0) {
+      return state.settings.autoFreeze && freezesLeft() > 0
+        ? `Yesterday slipped, but a freeze day kept your ${G.streak}-day streak safe. Make today count!`
+        : `Yesterday slipped and your ${G.streak}-day streak reset. Start a new one today, Viking.`;
+    }
+    return "Yesterday slipped. Check in today and get back on track.";
+  }
+  function behindNow() {
+    const t = today(), left = REQUIRED_IDS.filter((id) => !isDone(t, id)).length, now = new Date();
+    const passed = nudgesFor(t, left).filter((n) => n.at <= now && (n.key === "noon" || n.key === "afternoon"));
+    return passed.length ? { done: REQUIRED_IDS.length - left } : null;
+  }
+
   function reminderDue() {
     const [h, m] = (state.settings.reminderTime || "19:00").split(":").map(Number);
     const now = new Date();
@@ -1023,26 +1063,31 @@
   }
   function renderReminder() {
     const t = today(), left = REQUIRED_IDS.filter((id) => !isDone(t, id)).length;
-    const show = left > 0 && !isFrozen(t) && reminderDue();
+    const late = reminderDue(), behind = state.settings.reminders ? behindNow() : null;
+    const show = left > 0 && !isFrozen(t) && (late || Boolean(behind));
     $("reminder-banner").hidden = !show;
-    if (show) $("reminder-text").textContent = G.streak > 0 ? `${plural(left, "non-negotiable")} left. Your ${G.streak}-day streak is on the line!` : `${plural(left, "non-negotiable")} left today.`;
+    if (!show) return;
+    const rest = timeLeftAt(new Date());
+    $("reminder-text").textContent = !late && behind
+      ? `You're behind pace: ${behind.done} of ${REQUIRED_IDS.length} done, ${rest} left today.`
+      : G.streak > 0 ? `${plural(left, "non-negotiable")} left, ${rest} to go. Your ${G.streak}-day streak is on the line!` : `${plural(left, "non-negotiable")} left, ${rest} to go.`;
   }
   let worriedShown = false;
   async function checkReminder() {
     renderTimeLeft(); renderReminder();
-    const t = today();
-    if ($("reminder-banner").hidden) return;
-    if (!worriedShown && viking) { worriedShown = true; viking.worried(); say("Hurry! The day's almost over and your oath isn't done."); }
-    if (state.notified[t]) return;
+    const t = today(), left = REQUIRED_IDS.filter((id) => !isDone(t, id)).length;
+    if (!$("reminder-banner").hidden && !worriedShown && viking) { worriedShown = true; viking.worried(); say("Hurry! The day's slipping away and your oath isn't done."); }
+    if (!left || isFrozen(t) || !state.settings.reminders || LN) return;
+    const now = new Date(), due = nudgesFor(t, left).filter((n) => n.at <= now).pop();
+    if (!due) return;
+    const key = `${t}|${due.key}`;
+    if (state.notified[key]) return;
     if (!("Notification" in window) || Notification.permission !== "granted") return;
-    state.notified = { [t]: true }; save();
-    const left = REQUIRED_IDS.filter((id) => !isDone(t, id)).length;
-    const title = G.streak > 0 ? `Your ${G.streak}-day streak is in danger!` : "Your non-negotiables are waiting";
-    const body = `${plural(left, "habit")} left today. Your Viking believes in you.`;
+    state.notified = { ...Object.fromEntries(Object.entries(state.notified).filter(([k]) => k.startsWith(t))), [key]: true }; save();
     try {
       const reg = await navigator.serviceWorker?.getRegistration();
-      if (reg) await reg.showNotification(title, { body, icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "daily-reminder" });
-      else new Notification(title, { body, icon: "icons/icon-192.png" });
+      if (reg) await reg.showNotification(due.title, { body: due.body, icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "daily-reminder" });
+      else new Notification(due.title, { body: due.body, icon: "icons/icon-192.png" });
     } catch (e) { console.warn("Notification failed", e); }
   }
   // Phone app (iPhone/Android): real reminders that arrive even when the app is closed.
@@ -1069,7 +1114,6 @@
       const pending = await LN.getPending();
       if (pending.notifications.length) await LN.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
       if (!state.settings.reminders) return;
-      const [h, m] = (state.settings.reminderTime || "19:00").split(":").map(Number);
       const t = today(), now = new Date(), list = [];
       for (let i = 0; i < 7; i++) {
         const d = addDays(t, i);
@@ -1077,11 +1121,11 @@
         const [Y, M, D] = d.split("-").map(Number);
         const id = (Y * 10000 + M * 100 + D) * 10;
         const left = i === 0 ? REQUIRED_IDS.filter((x) => !isDone(t, x)).length : REQUIRED_IDS.length;
-        const line = i === 0 && G.streak > 0 ? `Your ${G.streak}-day streak is on the line!` : "Your Viking is waiting. Keep the streak alive!";
-        const at = new Date(Y, M - 1, D, h, m), last = new Date(Y, M - 1, D, 21, 30), morning = new Date(Y, M - 1, D, 8, 0);
-        if (morning > now && morning < at) list.push({ id: id + 3, title: "Today's Viking wisdom", body: quoteFor(d), schedule: { at: morning, allowWhileIdle: true } });
-        if (at > now) list.push({ id: id + 1, title: "Non Negotiables", body: `${plural(left, "non-negotiable")} left today. ${line}`, schedule: { at, allowWhileIdle: true } });
-        if (last > at && last > now) list.push({ id: id + 2, title: "Last call, Viking!", body: "A few hours left today. Finish your non-negotiables and keep your streak.", schedule: { at: last, allowWhileIdle: true } });
+        const morning = new Date(Y, M - 1, D, 8, 0);
+        if (morning > now) list.push({ id: id + 3, title: "Today's Viking wisdom", body: quoteFor(d), schedule: { at: morning, allowWhileIdle: true } });
+        for (const n of nudgesFor(d, left)) if (n.at > now) list.push({ id: id + n.off, title: n.title, body: n.body, schedule: { at: n.at, allowWhileIdle: true } });
+        const next = new Date(Y, M - 1, D + 1, 7, 30);
+        if (next > now) list.push({ id: id + 7, title: "You missed a day", body: missedText(i === 0), schedule: { at: next, allowWhileIdle: true } });
       }
       if (list.length) await LN.schedule({ notifications: list });
     } catch (e) { console.warn("Phone reminders failed", e); }
@@ -1376,7 +1420,7 @@
   }
 
   // ---------------------------------------------------------------- routing
-  const VIEWS = ["today", "saga", "rewards", "ranks", "coach"];
+  const VIEWS = ["today", "saga", "body", "rewards", "ranks", "coach"];
   function go(view) { if (location.hash !== `#${view}`) location.hash = view; else route(); }
   function route() {
     const h = location.hash.slice(1);
@@ -1387,6 +1431,164 @@
     else if (h) document.getElementById(h)?.scrollIntoView({ behavior: "smooth" });
   }
   window.addEventListener("hashchange", route);
+
+  // ---------------------------------------------------------------- body: weight + body fat (optional, stays on this phone)
+  const KG_PER_LB = 0.45359237;
+  const toUnit = (kg) => (state.body.unit === "kg" ? kg : kg / KG_PER_LB);
+  const fromUnit = (v) => (state.body.unit === "kg" ? v : v * KG_PER_LB);
+  const fmtW = (kg, dp = 1) => `${toUnit(kg).toFixed(dp).replace(/\.0$/, "")} ${state.body.unit}`;
+  const bodyEntries = () => [...state.body.entries].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+
+  function bodyWins() {
+    const E = bodyEntries(), B = state.body, wins = [];
+    if (!E.length) return wins;
+    wins.push({ id: "first", name: "First weigh-in", desc: "You started tracking. That's step one." });
+    const W = E.filter((e) => e.kg), F = E.filter((e) => e.bf);
+    const step = B.unit === "kg" ? 2 : 5;
+    if (W.length > 1) {
+      const delta = toUnit(W[W.length - 1].kg) - toUnit(W[0].kg);
+      const dir = B.goal === "gain" ? 1 : -1;
+      if (B.goal !== "maintain") {
+        for (let n = step; n <= Math.floor(dir * delta + 1e-9); n += step)
+          wins.push({ id: `w${B.goal}${n}${B.unit}`, name: `${dir < 0 ? "Down" : "Up"} ${n} ${B.unit}`, desc: `${dir < 0 ? "Lost" : "Gained"} ${n} ${B.unit} since your first weigh-in.` });
+      } else {
+        const span = (parseKey(W[W.length - 1].d) - parseKey(W[0].d)) / 864e5;
+        const tol = B.unit === "kg" ? 1 : 2, within = W.every((e) => Math.abs(toUnit(e.kg) - toUnit(W[0].kg)) <= tol);
+        for (const days of [30, 90, 180]) if (within && span >= days) wins.push({ id: `hold${days}`, name: `Held steady ${days} days`, desc: `Within ${tol} ${B.unit} of where you started.` });
+      }
+      if (B.target && B.goal !== "maintain") {
+        const tgt = fromUnit(B.target), last = W[W.length - 1].kg;
+        if ((B.goal === "lose" && last <= tgt) || (B.goal === "gain" && last >= tgt)) wins.push({ id: `target${Math.round(tgt * 10)}`, name: "Goal weight reached!", desc: `You hit ${fmtW(tgt)}.` });
+      }
+    }
+    if (F.length > 1) {
+      const drop = F[0].bf - F[F.length - 1].bf;
+      for (let n = 1; n <= Math.floor(drop + 1e-9); n++) wins.push({ id: `bf${n}`, name: `Body fat down ${n}%`, desc: `From ${F[0].bf}% to ${F[F.length - 1].bf}%.` });
+    }
+    // weeks in a row with at least one entry, ending this week or last
+    const weekOf = (d) => Math.floor((parseKey(d) - parseKey("2024-01-01")) / (7 * 864e5));
+    const weeks = new Set(E.map((e) => weekOf(e.d)));
+    let w = weekOf(today()); if (!weeks.has(w)) w--;
+    let run = 0; while (weeks.has(w)) { run++; w--; }
+    for (const n of [4, 12, 26, 52]) if (run >= n) wins.push({ id: `weeks${n}`, name: `${n} weeks of check-ins`, desc: `You logged your body ${n} weeks in a row.` });
+    return wins;
+  }
+
+  function lineChart(points, { unit, target } = {}) {
+    const W = 600, H = 220, P = { l: 44, r: 16, t: 16, b: 28 };
+    const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("class", "body-chart"); svg.setAttribute("role", "img");
+    const el = (tag, attrs, text) => { const n = document.createElementNS(ns, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; svg.append(n); return n; };
+    const xs = points.map((p) => parseKey(p.d).getTime()), ys = points.map((p) => p.v);
+    let lo = Math.min(...ys, target ?? Infinity), hi = Math.max(...ys, target ?? -Infinity);
+    if (hi - lo < 1) { lo -= 1; hi += 1; }
+    const pad = (hi - lo) * 0.15; lo -= pad; hi += pad;
+    const x0 = Math.min(...xs), x1 = Math.max(...xs) === x0 ? x0 + 864e5 : Math.max(...xs);
+    const X = (t) => P.l + ((t - x0) / (x1 - x0)) * (W - P.l - P.r);
+    const Y = (v) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b);
+    for (let i = 0; i <= 3; i++) {
+      const v = lo + ((hi - lo) * i) / 3, y = Y(v);
+      el("line", { x1: P.l, x2: W - P.r, y1: y, y2: y, class: "grid" });
+      el("text", { x: P.l - 8, y: y + 4, "text-anchor": "end", class: "axis" }, v.toFixed(hi - lo < 10 ? 1 : 0));
+    }
+    if (target != null) {
+      el("line", { x1: P.l, x2: W - P.r, y1: Y(target), y2: Y(target), class: "target" });
+      el("text", { x: W - P.r, y: Y(target) - 6, "text-anchor": "end", class: "axis goal" }, `Goal ${target.toFixed(1).replace(/\.0$/, "")}`);
+    }
+    if (points.length > 1) el("polyline", { points: points.map((p, i) => `${X(xs[i])},${Y(p.v)}`).join(" "), class: "line" });
+    points.forEach((p, i) => el("circle", { cx: X(xs[i]), cy: Y(p.v), r: i === points.length - 1 ? 6 : 4, class: i === points.length - 1 ? "dot last" : "dot" }));
+    const fmtD = (t) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    el("text", { x: P.l, y: H - 6, class: "axis" }, fmtD(x0));
+    if (xs.length > 1) el("text", { x: W - P.r, y: H - 6, "text-anchor": "end", class: "axis" }, fmtD(x1));
+    svg.setAttribute("aria-label", `${unit} over time, latest ${ys[ys.length - 1]}`);
+    return svg;
+  }
+
+  function renderBody() {
+    const B = state.body, E = bodyEntries(), W = E.filter((e) => e.kg), F = E.filter((e) => e.bf);
+    if (!$("body-date").value) $("body-date").value = today();
+    $("body-date").max = today();
+    document.querySelectorAll("#body-unit .opt").forEach((o) => o.classList.toggle("on", o.dataset.unit === B.unit));
+    document.querySelectorAll("#body-goal .opt").forEach((o) => o.classList.toggle("on", o.dataset.goal === B.goal));
+    $("body-weight-lbl").textContent = `Weight (${B.unit})`;
+    $("body-target-lbl").textContent = `Goal weight (${B.unit}, optional)`;
+    $("body-target-row").hidden = B.goal === "maintain";
+    if (document.activeElement !== $("body-target")) $("body-target").value = B.target ?? "";
+    const stats = $("body-stats"); stats.replaceChildren();
+    const stat = (v, l, cls = "") => { const d = make("div", `stat ${cls}`); d.append(make("b", "", v), make("span", "", l)); stats.append(d); };
+    if (W.length) {
+      const ch = toUnit(W[W.length - 1].kg) - toUnit(W[0].kg);
+      stat(fmtW(W[W.length - 1].kg), "now");
+      stat(`${ch > 0 ? "+" : ""}${ch.toFixed(1).replace(/\.0$/, "")} ${B.unit}`, "since start", (B.goal === "lose" ? ch < 0 : B.goal === "gain" ? ch > 0 : Math.abs(ch) < 2) && W.length > 1 ? "good" : "");
+    }
+    if (F.length) {
+      const ch = F[F.length - 1].bf - F[0].bf;
+      stat(`${F[F.length - 1].bf}%`, "body fat");
+      if (F.length > 1) stat(`${ch > 0 ? "+" : ""}${ch.toFixed(1).replace(/\.0$/, "")}%`, "body fat change", ch < 0 ? "good" : "");
+    }
+    $("body-empty").hidden = E.length > 0;
+    const wc = $("body-weight-chart"); wc.replaceChildren();
+    if (W.length) wc.append(make("h3", "", "Weight"), lineChart(W.map((e) => ({ d: e.d, v: +toUnit(e.kg).toFixed(1) })), { unit: B.unit, target: B.goal !== "maintain" && B.target ? +B.target : null }));
+    const fc = $("body-fat-chart"); fc.replaceChildren();
+    if (F.length) fc.append(make("h3", "", "Body fat %"), lineChart(F.map((e) => ({ d: e.d, v: e.bf })), { unit: "%" }));
+    // wins
+    const wins = bodyWins();
+    for (const id of ["body-wins", "rewards-body-wins"]) {
+      const ul = $(id); if (!ul) continue; ul.replaceChildren();
+      wins.forEach((w) => { const li = make("li", "body-win"); li.append(make("b", "", w.name), make("span", "", w.desc)); ul.append(li); });
+    }
+    $("rewards-body").hidden = !wins.length;
+    $("body-wins-empty").hidden = wins.length > 0;
+    // history
+    const hist = $("body-history"); hist.replaceChildren();
+    [...E].reverse().slice(0, 30).forEach((e) => {
+      const li = make("li");
+      li.append(make("span", "", fmtDay(e.d, { weekday: "short", month: "short", day: "numeric" })),
+        make("b", "", [e.kg ? fmtW(e.kg) : null, e.bf ? `${e.bf}% fat` : null].filter(Boolean).join(" · ")));
+      const rm = make("button", "link-btn", "Delete"); rm.type = "button";
+      rm.addEventListener("click", () => { state.body.entries = state.body.entries.filter((x) => x !== e); save(); renderBody(); });
+      li.append(rm); hist.append(li);
+    });
+  }
+
+  function saveBodyEntry(ev) {
+    ev.preventDefault();
+    const d = $("body-date").value || today();
+    const wRaw = parseFloat($("body-weight").value), fRaw = parseFloat($("body-fat").value);
+    const w = Number.isFinite(wRaw) ? wRaw : null, f = Number.isFinite(fRaw) ? fRaw : null;
+    if (w === null && f === null) { showNotice("Add your weight, your body fat, or both."); return; }
+    const maxW = state.body.unit === "kg" ? 400 : 900, minW = state.body.unit === "kg" ? 20 : 45;
+    if (w !== null && (w < minW || w > maxW)) { showNotice(`That weight looks off. Enter it in ${state.body.unit}.`); return; }
+    if (f !== null && (f < 2 || f > 70)) { showNotice("Body fat should be between 2% and 70%."); return; }
+    if (d > today()) { showNotice("You can't log a future day."); return; }
+    const before = new Set(bodyWins().map((x) => x.id));
+    const existing = state.body.entries.find((e) => e.d === d);
+    const entry = existing || { d };
+    if (w !== null) entry.kg = +fromUnit(w).toFixed(2);
+    if (f !== null) entry.bf = Math.round(f * 10) / 10;
+    if (!existing) state.body.entries.push(entry);
+    save();
+    $("body-weight").value = ""; $("body-fat").value = ""; $("body-date").value = today();
+    renderBody();
+    const fresh = bodyWins().filter((x) => !before.has(x.id) && !state.body.seenWins.includes(x.id));
+    state.body.seenWins.push(...fresh.map((x) => x.id)); save();
+    if (fresh.length) {
+      sfx.badge();
+      openModal({ title: fresh.length > 1 ? "New body wins!" : "New body win!", viking: true,
+        body: fresh.map((x) => { const p = make("p", ""); p.append(make("b", "", x.name), document.createTextNode(` · ${x.desc}`)); return p; }),
+        actions: [{ label: "Keep going", cls: "btn" }], onOpen: (v) => setTimeout(() => v?.celebrate(), 250) });
+    } else {
+      say("Logged. What gets measured gets conquered.");
+    }
+  }
+
+  $("body-form").addEventListener("submit", saveBodyEntry);
+  document.querySelectorAll("#body-unit .opt").forEach((o) => o.addEventListener("click", () => {
+    if (state.body.target) state.body.target = +(o.dataset.unit === "kg" ? state.body.target * KG_PER_LB : state.body.target / KG_PER_LB).toFixed(1);
+    state.body.unit = o.dataset.unit; save(); renderBody();
+  }));
+  document.querySelectorAll("#body-goal .opt").forEach((o) => o.addEventListener("click", () => { state.body.goal = o.dataset.goal; save(); renderBody(); }));
+  $("body-target").addEventListener("change", (e) => { const v = parseFloat(e.target.value); state.body.target = Number.isFinite(v) && v > 0 ? v : null; save(); renderBody(); });
 
   // ---------------------------------------------------------------- wiring
   $("habit-form").addEventListener("submit", (e) => {

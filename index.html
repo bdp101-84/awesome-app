@@ -31,6 +31,7 @@
     <symbol id="i-chat" viewBox="0 0 32 32"><path d="M5 7a3 3 0 0 1 3-3h16a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H14l-6 5v-5a3 3 0 0 1-3-3z" fill="#a46bff" stroke="#7a45d6" stroke-width="2" stroke-linejoin="round"/><circle cx="11" cy="13" r="2" fill="#fff"/><circle cx="16" cy="13" r="2" fill="#fff"/><circle cx="21" cy="13" r="2" fill="#fff"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-scale" viewBox="0 0 32 32"><rect x="4" y="5" width="24" height="22" rx="6" fill="#ff5f8f" stroke="#c9356a" stroke-width="2"/><path d="M10 13a6 6 0 0 1 12 0z" fill="#fff" stroke="#c9356a" stroke-width="2" stroke-linejoin="round"/><path d="M16 13l2.5-3" stroke="#c9356a" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-chest" viewBox="0 0 32 32"><rect x="4" y="12" width="24" height="15" rx="3" fill="#ffc21a" stroke="#8a4b20" stroke-width="2"/><path d="M4 15a12 6 0 0 1 24 0" fill="#e0a800" stroke="#8a4b20" stroke-width="2"/><rect x="13" y="14" width="6" height="7" rx="2" fill="#fff" stroke="#8a4b20" stroke-width="2"/></symbol>
   </svg>
 
@@ -50,6 +51,7 @@
   <nav class="tabs" aria-label="Sections">
     <a class="tab" href="#today" data-view="today"><svg class="icon"><use href="#i-home"/></svg>Today</a>
     <a class="tab" href="#saga" data-view="saga"><svg class="icon"><use href="#i-map"/></svg>Saga</a>
+    <a class="tab" href="#body" data-view="body"><svg class="icon"><use href="#i-scale"/></svg>Body</a>
     <a class="tab" href="#rewards" data-view="rewards"><svg class="icon"><use href="#i-shield"/></svg>Rewards</a>
     <a class="tab" href="#ranks" data-view="ranks"><svg class="icon"><use href="#i-trophy"/></svg>Ranks</a>
     <a class="tab" href="#coach" data-view="coach"><svg class="icon"><use href="#i-chat"/></svg>Coach</a>
@@ -224,6 +226,50 @@
       </div>
     </section>
 
+    <!-- ================= BODY ================= -->
+    <section id="view-body" class="view wrap" data-view="body" hidden>
+      <div class="grid-2">
+        <section class="panel" aria-labelledby="body-heading">
+          <h2 id="body-heading">Your body</h2>
+          <p class="sub" style="margin-top:4px">Optional. Log your weight, body fat, or both, as often as you like. It stays private on this phone.</p>
+          <form id="body-form" class="body-form">
+            <div class="seg" id="body-unit" role="group" aria-label="Units">
+              <button type="button" class="opt" data-unit="lb">lb</button><button type="button" class="opt" data-unit="kg">kg</button>
+            </div>
+            <div class="date-row">
+              <div><label class="lbl" for="body-weight" id="body-weight-lbl">Weight (lb)</label><input class="field" type="number" id="body-weight" step="0.1" min="0" inputmode="decimal" placeholder="e.g. 185"></div>
+              <div><label class="lbl" for="body-fat">Body fat % (optional)</label><input class="field" type="number" id="body-fat" step="0.1" min="0" max="80" inputmode="decimal" placeholder="e.g. 22"></div>
+            </div>
+            <label class="lbl" for="body-date">Date</label>
+            <input class="field" type="date" id="body-date">
+            <button class="btn moss block" style="margin-top:12px">Save</button>
+          </form>
+          <h3 style="margin-top:16px">Your goal</h3>
+          <div class="seg" id="body-goal" role="group" aria-label="Goal" style="margin-top:8px">
+            <button type="button" class="opt" data-goal="lose">Lose weight</button><button type="button" class="opt" data-goal="gain">Build muscle</button><button type="button" class="opt" data-goal="maintain">Stay steady</button>
+          </div>
+          <div id="body-target-row">
+            <label class="lbl" for="body-target" id="body-target-lbl">Goal weight (lb, optional)</label>
+            <input class="field" type="number" id="body-target" step="0.1" min="0" inputmode="decimal">
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="body-progress-heading">
+          <h2 id="body-progress-heading">Your progress</h2>
+          <p class="sub" id="body-empty" style="margin-top:4px">Log your first weigh-in to see your chart.</p>
+          <div class="stat-row body-stats" id="body-stats"></div>
+          <div id="body-weight-chart" class="body-chart-box"></div>
+          <div id="body-fat-chart" class="body-chart-box"></div>
+        </section>
+      </div>
+      <section class="panel" aria-labelledby="body-wins-heading" style="margin-top:16px">
+        <h2 id="body-wins-heading">Body wins</h2>
+        <p class="sub" id="body-wins-empty" style="margin-top:4px">Wins unlock as you go: every 5 lb toward your goal, every 1% of body fat lost, and weeks in a row of check-ins.</p>
+        <ul class="body-wins" id="body-wins"></ul>
+        <h3 style="margin-top:16px">History</h3>
+        <ul class="freeze-list body-history" id="body-history"></ul>
+      </section>
+    </section>
+
     <!-- ================= REWARDS ================= -->
     <section id="view-rewards" class="view wrap" data-view="rewards" hidden>
       <section class="panel">
@@ -233,6 +279,11 @@
           <div class="stat"><b id="r-best">0</b><span>best streak</span></div>
         </div>
         <p class="sub" style="margin-top:12px">+10 per habit · +50 for a complete day · up to +150 more for a long streak · +250 for every new badge</p>
+      </section>
+      <section class="panel" aria-labelledby="rewards-body-heading" id="rewards-body" hidden>
+        <h2 id="rewards-body-heading">Body wins</h2>
+        <p class="sub" style="margin:4px 0 12px">From your Body tab.</p>
+        <ul class="body-wins" id="rewards-body-wins"></ul>
       </section>
       <section class="panel" aria-labelledby="levelup-heading">
         <h2 id="levelup-heading">Level up</h2>
@@ -364,7 +415,7 @@
       <button class="icon-btn modal-x" type="button" id="close-settings" aria-label="Close settings">✕</button>
       <h2 id="settings-title">Settings</h2>
       <label class="switch" style="margin-top:14px">
-        <span>Daily reminder<br><small class="sub" id="notify-status">A nudge if your non-negotiables aren't done.</small></span>
+        <span>Daily reminder<br><small class="sub" id="notify-status">Nudges if you're behind.</small><br><small class="sub">At noon and 5 PM if you're behind pace, at this time, 9:30 PM and 11 PM while anything is left, and the next morning if you miss a day.</small></span>
         <input type="checkbox" id="reminders-on">
       </label>
       <label class="switch">

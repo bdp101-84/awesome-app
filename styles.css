@@ -83,7 +83,7 @@ button { cursor: pointer; }
 
 /* ---------- tabs ---------- */
 .tabs {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
   background: #fff; border-top: 2px solid var(--line); padding: 6px 6px max(6px, env(safe-area-inset-bottom));
 }
 .tab {
@@ -422,6 +422,27 @@ details.more summary { cursor: pointer; font-weight: 900; color: var(--ink-2); }
 .addon.picked { border-color: #b6ecc0; background: #f4fdf5; }
 .addon-note { font-size: 13px; font-weight: 900; color: #1f7a35; margin-top: 4px; }
 @media (max-width: 520px) { .addon { grid-template-columns: 52px minmax(0, 1fr); } .addon .r-art { width: 52px; height: 52px; } .addon > .addon-btns { grid-column: 1 / -1; } }
+.body-form .seg { margin-top: 12px; }
+.body-stats { margin-top: 12px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.body-stats .stat b { font-size: 22px; }
+.body-stats .stat.good b { color: #1f7a35; }
+.body-chart-box h3 { margin: 16px 0 6px; }
+.body-chart { width: 100%; height: auto; display: block; }
+.body-chart .grid { stroke: #e8edf4; stroke-width: 1; }
+.body-chart .axis { font: 800 13px Nunito, system-ui, sans-serif; fill: #8a94a6; }
+.body-chart .axis.goal { fill: #1f7a35; }
+.body-chart .target { stroke: #3fc35b; stroke-width: 2; stroke-dasharray: 6 6; }
+.body-chart .line { fill: none; stroke: var(--fjord); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+.body-chart .dot { fill: #fff; stroke: var(--fjord); stroke-width: 3; }
+.body-chart .dot.last { fill: var(--fjord); }
+.body-wins { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.body-win { border: 2px solid #ffd15c; background: #fffaf0; border-radius: 16px; padding: 10px 12px; display: grid; gap: 2px; }
+.body-win b { font-weight: 900; }
+.body-win span { font-size: 13px; font-weight: 700; color: var(--muted); }
+.body-history li { background: #fff5f8; }
+.body-history li b { margin-left: auto; }
+.body-history li button { margin-left: 10px; }
+@media (max-width: 420px) { .tab { font-size: 11px; letter-spacing: 0; } .tab .icon { width: 26px; height: 26px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
