@@ -40,7 +40,7 @@
   const HABIT_NAMES = REQUIRED_HABITS.map((h) => h.name);
   // Paid add-ons (monthly). Until payments are set up, people say if they'd pay the price, so we know what to launch first.
   // Paste your Google Calendar booking page link here to show a "Book a time" button on the consult.
-  const BOOKING_URL = "";
+  const BOOKING_URL = "https://calendar.app.google/ANhc6qb4HxKruuaz9";
   const PRICE_ANSWERS = ["Yes, sign me up", "Maybe", "Too much for me"];
   const ADDONS = [
     { id: "coach-weekly", name: "Weekly coach check-ins", price: 5, desc: "Every week a coach reviews your progress, cheers your wins and keeps you accountable.", icon: "pen" },
