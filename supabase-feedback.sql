@@ -13,10 +13,13 @@ create table if not exists public.nn_feedback (
   nps int check (nps between 0 and 10),
   worth_it text,
   story_ok boolean not null default false,
+  habit_stats jsonb not null default '{}'::jsonb check (jsonb_typeof(habit_stats) = 'object'),
   created_at timestamptz not null default now(),
   unique (user_id, milestone),
   check (pg_column_size(ratings) + pg_column_size(answers) < 32000)
 );
+
+alter table public.nn_feedback add column if not exists habit_stats jsonb not null default '{}'::jsonb;
 
 alter table public.nn_feedback enable row level security;
 
@@ -31,14 +34,16 @@ create policy "Users read their own feedback" on public.nn_feedback
 revoke all on public.nn_feedback from anon;
 grant select, insert on public.nn_feedback to authenticated;
 
--- Life-change summary: average 1-5 rating for each part of life at each check-in.
+-- Progress summary: % of habits done (last 30 days) and average 1-5 life ratings at each check-in.
 -- In the app, people only see their own rows. In the SQL Editor (as the owner) you see everyone.
-create or replace view public.nn_impact with (security_invoker = true) as
+drop view if exists public.nn_impact;
+create view public.nn_impact with (security_invoker = true) as
 select
   case milestone when 0 then 'Day 1' when 30 then '30 days' when 90 then '90 days'
                  when 180 then '6 months' else '1 year' end as checkin,
   milestone,
   count(*) as people,
+  round(avg((habit_stats->>'overall')::numeric), 0) as pct_habits_done,
   round(avg((ratings->>'Energy')::numeric), 2)        as energy,
   round(avg((ratings->>'Sleep')::numeric), 2)         as sleep,
   round(avg((ratings->>'Mood')::numeric), 2)          as mood,
@@ -60,7 +65,7 @@ grant select on public.nn_impact to authenticated;
 
 -- HOW TO READ YOUR FEEDBACK (run these one at a time in the SQL Editor):
 --
--- 1) Are lives changing? Averages at each check-in:
+-- 1) Are habits sticking and lives changing? Averages at each check-in:
 --      select * from nn_impact;
 --
 -- 2) Stories people said you can share:

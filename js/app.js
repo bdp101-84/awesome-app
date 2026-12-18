@@ -33,10 +33,7 @@
   const GOAL_LOCK_DAYS = 99, GOAL_GRACE_DAYS = 3, WAKE_GRACE_MIN = 60;
   const ACTIVITY_TYPES = ["Walk", "Run", "Gym", "Bike", "Sports", "Yoga", "Swim", "Hike", "Other"];
 
-  // Reflection. The daily Reflect habit asks two quick questions (kept on this phone).
   // Check-ins at day 1, 30, 90, 180 and 365 rate the same 8 parts of life each time, so change can be measured.
-  const MOODS = ["Great", "Good", "Okay", "Low", "Rough"];
-  const BEAT = ["Exceeded them", "Met them", "Not today"];
   const LIFE_AREAS = ["Energy", "Sleep", "Mood", "Confidence", "Calm", "Fitness", "Focus", "Relationships"];
   const FEEL = ["Much worse", "A bit worse", "About the same", "A bit better", "Much better"];
   const EXPECT = ["Fell short", "Met them", "Exceeded them", "Blew them away"];
@@ -149,7 +146,7 @@
     }
     const base = freshState();
     s.log ||= {}; s.freezes ||= base.freezes; s.freezes.planned ||= []; s.freezes.auto ||= [];
-    s.claims ||= {}; s.seenBadges ||= []; s.notified ||= {}; s.goals ||= {}; s.activity ||= {}; s.reflections ||= {}; s.checkins ||= {};
+    s.claims ||= {}; s.seenBadges ||= []; s.notified ||= {}; s.goals ||= {}; s.activity ||= {}; s.checkins ||= {}; s.amounts ||= {};
     s.settings = { ...base.settings, ...(s.settings || {}) };
 
     // required habits always exist
@@ -198,10 +195,6 @@
   const fmtTime = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
   const habitName = (req) => (req.id === "required-meditate" ? goalOf(req.id).style : req.name);
   function goalText(id) {
-    if (id === "required-reflect") {
-      const r = state.reflections[today()];
-      return r?.mood ? `Feeling ${r.mood.toLowerCase()}${r.beat ? ` · ${r.beat}` : ""}` : "How do you feel?";
-    }
     const g = goalOf(id); if (!g) return "";
     const lvl = g.level ? ` · ${LEVEL_NAMES[g.level]}` : "";
     if (g.def.kind === "wake") return `Up by ${fmtTime(g.value)}${lvl}`;
@@ -467,6 +460,7 @@
 
   function renderSaga() {
     $("saga-streak").textContent = G.streak;
+    renderProgress();
     $("saga-best").textContent = `Best: ${plural(G.best, "day")}`;
     $("streak-hero").classList.toggle("cold", G.streak === 0);
     const path = $("saga-path"); path.replaceChildren();
@@ -569,7 +563,6 @@
   // ---------------------------------------------------------------- goals: tap, timers, activity, editor
   function questTap(id, el) {
     const t = today(), def = GOALS[id];
-    if (id === "required-reflect" && !isDone(t, id)) return openReflect(id, el);
     if (isDone(t, id) || !def) return toggleHabit(id, el);
     if (def.kind === "wake") {
       if (wakeWindowClosed()) {
@@ -698,19 +691,52 @@
     return { row, get: () => value };
   }
 
-  function openReflect(id, el) {
-    const mood = chipGroup(MOODS), beat = chipGroup(BEAT);
-    const lbl = make("label", "lbl", "What went well? What will you do better tomorrow?"); lbl.htmlFor = "reflect-note";
-    const note = make("textarea", "field"); note.id = "reflect-note"; note.rows = 3; note.maxLength = 1000;
-    openModal({
-      title: "Reflect", art: svgIcon(QUEST_ICONS.pen),
-      body: [make("h3", "q-title", "How do you feel?"), mood.row, make("h3", "q-title", "Did you exceed your expectations today?"), beat.row, lbl, note,
-        make("p", "small-note", "Only you can see this. It stays on this phone.")],
-      actions: [{ label: "Save reflection", cls: "btn moss", run: () => {
-        state.reflections[today()] = { mood: mood.get(), beat: beat.get(), note: note.value.trim().slice(0, 1000) }; save();
-        if (!isDone(today(), id)) toggleHabit(id, document.querySelector(`.quest[data-id="${id}"]`) || el); else refresh();
-        if (beat.get() === "Exceeded them") say("You beat your own expectations. That's how legends are made!");
-      } }, { label: "Just check it off", cls: "btn ghost", run: () => toggleHabit(id, el) }]
+  // Habit progress, worked out from what people already log. Last 30 days vs the 30 before.
+  function rateFor(id, from, to) {
+    const t = today(); let done = 0, days = 0;
+    for (let d = from; d <= to; d = addDays(d, 1)) {
+      if (d < state.startDate || isFrozen(d)) continue;
+      const did = isDone(d, id);
+      if (d === t && !did) continue; // today isn't over yet
+      days++; if (did) done++;
+    }
+    return days ? Math.round((100 * done) / days) : null;
+  }
+  function habitProgress() {
+    const t = today(), a = addDays(t, -29), b = addDays(t, -30), c = addDays(t, -59);
+    const rows = REQUIRED_HABITS.map((h) => ({ id: h.id, name: h.id === "required-meditate" ? habitName(h) : h.name, now: rateFor(h.id, a, t), before: rateFor(h.id, c, b) }));
+    const valid = rows.filter((r) => r.now !== null);
+    const overall = valid.length ? Math.round(valid.reduce((n, r) => n + r.now, 0) / valid.length) : null;
+    const mins = (id) => Object.keys(state.log).filter((d) => isDone(d, id)).reduce((n, d) => n + (Number(state.amounts[d]?.[id]) || goalOf(id).value || 0), 0);
+    const totals = {
+      read: mins("required-read"), meditate: mins("required-meditate"), stretch: mins("required-stretch"),
+      active: Object.values(state.activity).flat().reduce((n, x) => n + (Number(x.min) || 0), 0),
+      early: Object.keys(state.log).filter((d) => isDone(d, "required-wake-up-early")).length
+    };
+    return { rows, overall, totals };
+  }
+  function renderProgress() {
+    const box = $("progress-list"); if (!box) return;
+    const P = habitProgress(); box.replaceChildren();
+    P.rows.forEach((r) => {
+      const li = make("li", "prog-row");
+      const top = make("div", "prog-top");
+      top.append(make("span", "prog-name", r.name));
+      const right = make("span", "prog-num", r.now === null ? "–" : `${r.now}%`);
+      if (r.now !== null && r.before !== null && r.now !== r.before) {
+        const diff = r.now - r.before;
+        right.append(make("small", diff > 0 ? "up" : "down", ` ${diff > 0 ? "▲" : "▼"} ${Math.abs(diff)}`));
+      }
+      top.append(right);
+      const bar = make("div", "timer-bar"), fill = make("i"); fill.style.width = `${r.now || 0}%`; bar.append(fill);
+      li.append(top, bar); box.append(li);
+    });
+    $("progress-overall").textContent = P.overall === null ? "Check in today to start tracking." : `${P.overall}% of your non-negotiables done in the last 30 days.`;
+    const tot = $("progress-totals"); tot.replaceChildren();
+    const fmtMin = (m) => (m >= 120 ? `${Math.round(m / 6) / 10} hr` : `${m} min`);
+    [[fmtMin(P.totals.read), "reading"], [fmtMin(P.totals.meditate), "meditating"], [fmtMin(P.totals.stretch), "stretching"],
+     [fmtMin(P.totals.active), "active"], [String(P.totals.early), "early mornings"]].forEach(([v, l]) => {
+      const st = make("div", "stat"); st.append(make("b", "", v), make("span", "", l)); tot.append(st);
     });
   }
 
@@ -762,7 +788,9 @@
       title: c.name, body,
       actions: [{ label: "Send my answers", cls: "btn", run: () => {
         const res = getters.map((g) => g());
-        const rec = { day: c.day, at: today(), ratings: {}, answers: [], sent: false };
+        const P = habitProgress();
+        const rec = { day: c.day, at: today(), ratings: {}, answers: [], sent: false,
+          habit_stats: { overall: P.overall, last30: Object.fromEntries(P.rows.map((r) => [r.name, r.now])), totals: P.totals } };
         for (const { q, a } of res) {
           if (q.type === "ratings") rec.ratings = a;
           else if (q.key) rec[q.key] = a;
@@ -807,7 +835,7 @@
         const { error } = await supabaseClient.from("nn_feedback").insert({
           milestone: rec.day, ratings: rec.ratings, answers: rec.answers,
           feel: rec.feel ?? null, expectations: rec.expectations ?? null, nps: rec.nps ?? null,
-          worth_it: rec.worth_it ?? null, story_ok: Boolean(rec.story_ok)
+          worth_it: rec.worth_it ?? null, story_ok: Boolean(rec.story_ok), habit_stats: rec.habit_stats || {}
         });
         if (!error || error.code === "23505") { rec.sent = true; save(); }
         else console.warn("Check-in not sent yet:", error.message);
@@ -821,6 +849,10 @@
     const on = !list.includes(id);
     if (on && LN && !state.askedNotify) { state.askedNotify = true; setTimeout(() => void askNativePermission(), 1200); }
     if (on) list.push(id); else state.log[t] = list.filter((x) => x !== id);
+    if (GOALS[id]?.kind === "timer" || GOALS[id]?.kind === "wake") {
+      const a = (state.amounts[t] ||= {});
+      if (on) a[id] = goalOf(id).value; else delete a[id];
+    }
     const habit = state.habits.find((h) => h.id === id);
     if (habit) { habit.streak = habitStreak(id); habit.lastCompletedDate = isDone(t, id) ? t : (habit.lastCompletedDate === t ? null : habit.lastCompletedDate); }
     save();
