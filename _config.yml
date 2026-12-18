@@ -1,0 +1,14 @@
+# Settings for the GitHub Pages website build.
+# The website only needs index.html, styles.css, js/, icons/, sw.js and manifest.webmanifest.
+# Skip the phone-app and server folders (the iPhone folder has shortcuts that break the build).
+exclude:
+  - ios
+  - android
+  - www
+  - node_modules
+  - scripts
+  - supabase
+  - package.json
+  - package-lock.json
+  - capacitor.config.json
+  - "*.sql"
