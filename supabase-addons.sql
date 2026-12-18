@@ -4,13 +4,18 @@
 
 create table if not exists public.nn_interest (
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  addon text not null check (addon in ('coach-weekly', 'consult-monthly', 'programs', 'meals')),
+  addon text not null,
   price text check (char_length(price) <= 40),
   note text check (char_length(note) <= 500),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (user_id, addon)
 );
+
+-- Which add-ons exist (re-run safely when this list changes).
+alter table public.nn_interest drop constraint if exists nn_interest_addon_check;
+alter table public.nn_interest add constraint nn_interest_addon_check
+  check (addon in ('coach-weekly', 'consult-monthly', 'programs', 'meals', 'bundle'));
 
 alter table public.nn_interest enable row level security;
 
@@ -33,12 +38,12 @@ create policy "Users remove their own interest" on public.nn_interest
 revoke all on public.nn_interest from anon;
 grant select, insert, update, delete on public.nn_interest to authenticated;
 
--- Summary: how many people want each add-on, and what they'd pay.
+-- Summary: how many people want each add-on, and whether they'd pay the price.
 drop view if exists public.nn_interest_summary;
 create view public.nn_interest_summary with (security_invoker = true) as
 select
   case addon when 'coach-weekly' then 'Weekly coach check-ins' when 'consult-monthly' then 'Monthly 1-on-1 consult'
-             when 'programs' then 'Workout programs' else 'Meal plans' end as add_on,
+             when 'programs' then 'Workout programs' when 'meals' then 'Meal plans' else 'Full bundle' end as add_on,
   count(*) as people,
   coalesce(price, 'No answer') as would_pay
 from public.nn_interest
