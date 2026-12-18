@@ -98,7 +98,10 @@ function validateMessages(value: unknown): ChatMessage[] | null {
 Deno.serve(async request => {
   const origin = request.headers.get("origin") || "";
   const allowedOrigin = Deno.env.get("APP_ORIGIN");
-  if (!allowedOrigin || origin !== allowedOrigin) {
+  // The website, plus the iPhone app (capacitor://localhost) and the Android app (https://localhost).
+  // Sign-in and the daily message limit below still apply to every request.
+  const allowedOrigins = new Set([allowedOrigin, "capacitor://localhost", "https://localhost"]);
+  if (!allowedOrigin || !allowedOrigins.has(origin)) {
     return new Response(JSON.stringify({ error: "This app origin is not allowed." }), {
       status: 403,
       headers: { "Content-Type": "application/json; charset=utf-8" }

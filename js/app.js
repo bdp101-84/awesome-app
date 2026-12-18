@@ -444,7 +444,7 @@
 
   function refresh() {
     G = compute();
-    renderTop(); renderToday(); renderSaga(); renderRewards(); renderSeason(); renderReminder();
+    renderTop(); renderToday(); renderSaga(); renderRewards(); renderSeason(); renderReminder(); scheduleNative();
   }
 
   // ---------------------------------------------------------------- actions
@@ -459,6 +459,7 @@
     const t = today(), wasPerfect = isPerfect(t), before = G;
     const list = (state.log[t] ||= []);
     const on = !list.includes(id);
+    if (on && LN && !state.askedNotify) { state.askedNotify = true; setTimeout(() => void askNativePermission(), 1200); }
     if (on) list.push(id); else state.log[t] = list.filter((x) => x !== id);
     const habit = state.habits.find((h) => h.id === id);
     if (habit) { habit.streak = habitStreak(id); habit.lastCompletedDate = isDone(t, id) ? t : (habit.lastCompletedDate === t ? null : habit.lastCompletedDate); }
@@ -573,8 +574,55 @@
       else new Notification(title, { body, icon: "icons/icon-192.png" });
     } catch (e) { console.warn("Notification failed", e); }
   }
+  // Phone app (iPhone/Android): real reminders that arrive even when the app is closed.
+  const LN = window.Capacitor?.isNativePlatform?.() ? window.capacitorLocalNotifications?.LocalNotifications : null;
+  let nativePerm = "prompt";
+  async function nativePermission() {
+    try { nativePerm = (await LN.checkPermissions()).display; } catch (e) { console.warn(e); }
+    return nativePerm;
+  }
+  async function askNativePermission() {
+    try { nativePerm = (await LN.requestPermissions()).display; } catch (e) { console.warn(e); }
+    if (nativePerm === "granted") { state.settings.reminders = true; save(); }
+    scheduleNative();
+    return nativePerm;
+  }
+  function scheduleNative() {
+    if (!LN) return;
+    clearTimeout(scheduleNative.t);
+    scheduleNative.t = setTimeout(() => void scheduleNativeNow(), 400);
+  }
+  async function scheduleNativeNow() {
+    try {
+      if ((await nativePermission()) !== "granted") return;
+      const pending = await LN.getPending();
+      if (pending.notifications.length) await LN.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
+      if (!state.settings.reminders) return;
+      const [h, m] = (state.settings.reminderTime || "19:00").split(":").map(Number);
+      const t = today(), now = new Date(), list = [];
+      for (let i = 0; i < 7; i++) {
+        const d = addDays(t, i);
+        if (isPerfect(d) || isFrozen(d)) continue;
+        const [Y, M, D] = d.split("-").map(Number);
+        const id = (Y * 10000 + M * 100 + D) * 10;
+        const left = i === 0 ? REQUIRED_IDS.filter((x) => !isDone(t, x)).length : REQUIRED_IDS.length;
+        const line = i === 0 && G.streak > 0 ? `Your ${G.streak}-day streak is on the line!` : "Your Viking is waiting. Keep the streak alive!";
+        const at = new Date(Y, M - 1, D, h, m), last = new Date(Y, M - 1, D, 21, 30);
+        if (at > now) list.push({ id: id + 1, title: "Non Negotiables", body: `${plural(left, "non-negotiable")} left today. ${line}`, schedule: { at, allowWhileIdle: true } });
+        if (last > at && last > now) list.push({ id: id + 2, title: "Last call, Viking!", body: "A few hours left today. Finish your non-negotiables and keep your streak.", schedule: { at: last, allowWhileIdle: true } });
+      }
+      if (list.length) await LN.schedule({ notifications: list });
+    } catch (e) { console.warn("Phone reminders failed", e); }
+  }
+
   function renderNotifyStatus() {
     const s = $("notify-status"), btn = $("enable-notifications");
+    if (LN) {
+      if (nativePerm === "granted") { s.textContent = "Phone reminders are on."; btn.hidden = true; }
+      else if (nativePerm === "denied") { s.textContent = "Reminders are off. Turn them on in your phone's Settings, under Non Negotiables, Notifications."; btn.hidden = true; }
+      else { s.textContent = "A nudge if your non-negotiables aren't done."; btn.hidden = false; }
+      return;
+    }
     if (!("Notification" in window)) { s.textContent = "This browser can't show notifications. Add the app to your home screen first."; btn.hidden = true; return; }
     if (Notification.permission === "granted") { s.textContent = "Notifications are on for this device."; btn.hidden = true; }
     else if (Notification.permission === "denied") { s.textContent = "Notifications are blocked. Turn them on in your browser settings."; btn.hidden = true; }
@@ -827,14 +875,16 @@
 
   $("open-settings").addEventListener("click", () => {
     $("reminders-on").checked = state.settings.reminders; $("reminder-time").value = state.settings.reminderTime; $("sound-on").checked = state.settings.sound;
-    renderNotifyStatus(); $("settings").hidden = false; $("close-settings").focus();
+    renderNotifyStatus(); $("settings").hidden = false;
+    if (LN) void nativePermission().then(renderNotifyStatus); $("close-settings").focus();
   });
   $("close-settings").addEventListener("click", () => ($("settings").hidden = true));
   $("settings").addEventListener("click", (e) => { if (e.target.id === "settings") $("settings").hidden = true; });
-  $("reminders-on").addEventListener("change", (e) => { state.settings.reminders = e.target.checked; save(); renderReminder(); });
-  $("reminder-time").addEventListener("change", (e) => { state.settings.reminderTime = e.target.value || "19:00"; save(); renderReminder(); });
+  $("reminders-on").addEventListener("change", (e) => { state.settings.reminders = e.target.checked; save(); renderReminder(); scheduleNative(); });
+  $("reminder-time").addEventListener("change", (e) => { state.settings.reminderTime = e.target.value || "19:00"; save(); renderReminder(); scheduleNative(); });
   $("sound-on").addEventListener("change", (e) => { state.settings.sound = e.target.checked; save(); });
   $("enable-notifications").addEventListener("click", async () => {
+    if (LN) { await askNativePermission(); $("reminders-on").checked = state.settings.reminders; renderNotifyStatus(); return; }
     try { const p = await Notification.requestPermission(); if (p === "granted") { state.settings.reminders = true; $("reminders-on").checked = true; save(); } }
     catch (e) { console.warn(e); }
     renderNotifyStatus();
@@ -875,7 +925,7 @@
   setTimeout(checkReminder, 3000);
   setInterval(renderSeason, 60000);
 
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch((e) => console.warn("SW", e));
+  if ("serviceWorker" in navigator && location.protocol === "https:" && !window.Capacitor?.isNativePlatform?.()) navigator.serviceWorker.register("sw.js").catch((e) => console.warn("SW", e));
 
   window.nn = { state: () => state, compute, today, refresh };
 })();
