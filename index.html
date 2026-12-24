@@ -258,12 +258,62 @@
         <button class="btn ghost block" id="train-recheck" type="button" style="margin-top:10px">I already have access</button>
       </section>
       <div id="train-open" hidden>
-        <section class="panel">
+        <section class="panel coach-bar" id="train-coach" hidden>
+          <div><h2>Coach tools</h2><p class="sub">Write programs, add demo videos and see everyone's results.</p></div>
+          <button class="btn gold" id="coach-open" type="button">Program builder</button>
+        </section>
+        <section class="panel builder" id="coach-builder" hidden>
+          <div class="panel-head"><h2>Program builder</h2><button class="btn ghost small" id="builder-close" type="button">Done</button></div>
+          <div class="add-row" style="margin-top:8px">
+            <select class="field" id="b-prog" aria-label="Program"></select>
+            <button class="btn small blue" id="b-new" type="button">+ New</button>
+          </div>
+          <form id="b-prog-form" class="b-block">
+            <label class="lbl" for="b-title">Program name</label>
+            <input class="field" id="b-title" maxlength="60" placeholder="e.g. Viking Strength, 8 weeks">
+            <div class="date-row">
+              <div><label class="lbl" for="b-start">Starts (week of)</label><input class="field" type="date" id="b-start"></div>
+              <div><label class="lbl" for="b-weeks">Weeks</label><input class="field" type="number" id="b-weeks" min="1" max="52" value="4"></div>
+            </div>
+            <label class="lbl" for="b-notes">Notes for members (optional)</label>
+            <textarea class="field" id="b-notes" rows="2" maxlength="1000" placeholder="Warm up 10 min before every session."></textarea>
+            <label class="lbl">Who gets it</label>
+            <div class="seg" id="b-aud" role="group" aria-label="Who gets it"><button type="button" class="opt" data-aud="all">Everyone with Train</button><button type="button" class="opt" data-aud="some">Pick people</button></div>
+            <div id="b-people" class="b-people" hidden></div>
+            <label class="check-line"><input type="checkbox" id="b-active" checked> Live (members can see it)</label>
+            <div class="b-actions"><button class="btn moss" type="submit">Save program</button><button class="btn ghost" id="b-del" type="button">Delete</button></div>
+          </form>
+          <div id="b-cal-wrap" hidden>
+            <h3 style="margin-top:16px">Workouts</h3>
+            <p class="sub">Tap a day to write its workout.</p>
+            <div id="b-cal" class="b-cal"></div>
+          </div>
+          <div id="b-editor" class="b-block b-editor" hidden>
+            <h3 id="b-ed-day"></h3>
+            <label class="lbl" for="b-w-title">Workout name</label>
+            <input class="field" id="b-w-title" maxlength="60" placeholder="e.g. Lower body + row">
+            <label class="lbl" for="b-w-notes">Notes (optional)</label>
+            <textarea class="field" id="b-w-notes" rows="2" maxlength="1000"></textarea>
+            <div id="b-items" class="b-items"></div>
+            <div class="b-actions">
+              <button class="btn small" id="b-add-lift" type="button">+ Lift</button>
+              <button class="btn small" id="b-add-cardio" type="button">+ Cardio</button>
+              <button class="btn small ghost" id="b-add-note" type="button">+ Note</button>
+            </div>
+            <div class="b-actions"><button class="btn moss" id="b-w-save" type="button">Save workout</button><button class="btn ghost" id="b-w-del" type="button">Delete</button><button class="btn ghost" id="b-w-close" type="button">Close</button></div>
+          </div>
+          <div id="b-results-wrap" hidden>
+            <h3 style="margin-top:16px">Member results</h3>
+            <ul class="train-history" id="b-results"></ul>
+          </div>
+        </section>
+        <section class="panel" id="train-main">
           <div class="panel-head">
             <h2>Train</h2>
             <div class="seg" id="train-unit" role="group" aria-label="Units"><button type="button" class="opt" data-unit="lb">lb</button><button type="button" class="opt" data-unit="kg">kg</button></div>
           </div>
-          <div class="seg" id="train-mode" role="group" aria-label="Workout type"><button type="button" class="opt" data-mode="lift">Strength</button><button type="button" class="opt" data-mode="cardio">Cardio</button></div>
+          <div class="seg" id="train-mode" role="group" aria-label="Workout type"><button type="button" class="opt" data-mode="program">Program</button><button type="button" class="opt" data-mode="lift">Strength</button><button type="button" class="opt" data-mode="cardio">Cardio</button></div>
+          <div id="program-box" hidden></div>
           <form id="lift-form">
             <label class="lbl" for="lift-move">Movement</label>
             <input class="field" id="lift-move" list="lift-moves" placeholder="e.g. Back Squat" autocomplete="off" maxlength="40">

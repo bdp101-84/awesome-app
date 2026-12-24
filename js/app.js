@@ -1521,7 +1521,7 @@
     try {
       const { error } = await supabaseClient.auth.signOut();
       if (error) throw error;
-      currentUser = null; currentDisplayName = ""; hasJoined = false; clearChat(); updateAuthUI(); if (state.train) { state.train.access = { ok: false, checked: null }; save(); renderTrain(); }
+      currentUser = null; currentDisplayName = ""; hasJoined = false; clearChat(); updateAuthUI(); if (state.train) { state.train.access = { ok: false, checked: null }; state.train.coach = false; state.train.prog = null; builder.open = false; save(); renderTrain(); }
       setStatus("You're signed out."); $("leaderboard-list").replaceChildren(make("li", "", "Sign in to see the leaderboard.")); $("podium").hidden = true;
     } catch (e) { showNotice(`Could not sign out: ${e.message || "unexpected error"}`); }
   }
@@ -1855,7 +1855,7 @@
     { id: "row", name: "Rower", per: 500 }, { id: "ski", name: "SkiErg", per: 500 }, { id: "bikeerg", name: "BikeErg", per: 1000 },
     { id: "airbike", name: "Air bike (Assault / Echo)", per: 1000 }, { id: "run", name: "Run", per: 1000 }, { id: "other", name: "Other cardio", per: 1000 }];
   const machineOf = (id) => MACHINES.find((m) => m.id === id) || MACHINES[MACHINES.length - 1];
-  const T = () => (state.train ||= { access: { ok: false, checked: null }, lifts: [], cardio: [], mode: "lift", promo: null });
+  const T = () => (state.train ||= { access: { ok: false, checked: null }, lifts: [], cardio: [], mode: "program", promo: null });
   const e1rm = (kg, reps) => (reps <= 1 ? kg : kg * (1 + reps / 30));
   const moveKey = (s) => s.trim().toLowerCase().replace(/\s+/g, " ");
   const fmtSecs = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
@@ -1868,6 +1868,7 @@
     const { data, error } = await supabaseClient.rpc("my_train_access");
     if (error) { console.warn("Train access check failed:", error.message); return; }
     T().access = { ok: data === true, checked: new Date().toISOString() }; save(); renderTrain();
+    if (data === true) { void checkCoach(); void fetchPrograms().then(sendProgramResults); }
   }
 
   // Best numbers for one movement, from entries before (and not including) `skip`.
@@ -2072,11 +2073,13 @@
     const S = T();
     document.querySelectorAll("#train-mode .opt").forEach((o) => o.classList.toggle("on", o.dataset.mode === S.mode));
     document.querySelectorAll("#train-unit .opt").forEach((o) => o.classList.toggle("on", o.dataset.unit === state.body.unit));
-    $("lift-form").hidden = S.mode !== "lift"; $("cardio-form").hidden = S.mode !== "cardio";
+    $("lift-form").hidden = S.mode !== "lift"; $("cardio-form").hidden = S.mode !== "cardio"; $("program-box").hidden = S.mode !== "program";
+    if (S.mode === "program") renderProgram();
     for (const id of ["lift-date", "cardio-date"]) { if (!$(id).value) $(id).value = today(); $(id).max = today(); }
     if (!$("lift-sets").children.length) { $("lift-sets").append(setRow(), setRow(), setRow()); numberSets(); }
     $("lift-sets").querySelectorAll("input[aria-label=Weight]").forEach((i) => (i.placeholder = `Weight (${state.body.unit})`));
     renderTrainWeek(); renderTrainCardio(); renderTrainProgress(); renderTrainHistory();
+    renderBuilder();
   }
 
   // Monday of the week a day is in.
@@ -2172,8 +2175,413 @@
     });
   }
 
+
+  // ---------------------------------------------------------------- coach programs
+  // The coach writes programs (weeks of workouts with demo videos); members log what they did.
+  const DOW_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const P = () => (T().prog ||= { programs: [], workouts: [], results: {}, fetched: null });
+  const ytId = (url) => { const m = String(url || "").match(/(?:youtu\.be\/|[?&]v=|shorts\/|embed\/|live\/)([\w-]{11})/); return m ? m[1] : ""; };
+  const dayDate = (prog, n) => addDays(prog.start_day, n - 1);
+  const dayNumOf = (prog, d) => Math.round((parseKey(d) - parseKey(prog.start_day)) / 864e5) + 1;
+  const mondayOf = (d) => addDays(d, -((weekdayOf(d) + 6) % 7));
+  const workoutsOf = (pid) => P().workouts.filter((w) => w.program_id === pid);
+  const itemTarget = (it) => it.t === "lift"
+    ? [it.sets && it.reps ? `${it.sets} × ${it.reps}` : it.sets ? `${it.sets} sets` : it.reps ? `${it.reps} reps` : "", it.load ? `@ ${it.load}` : ""].filter(Boolean).join(" ")
+    : it.t === "cardio" ? [it.dist ? fmtDist(it.dist) : "", it.time ? `in ${it.time}` : ""].filter(Boolean).join(" ") : "";
+  const itemName = (it) => (it.t === "cardio" ? it.name || machineOf(it.machine).name : it.name || "Note");
+
+  async function checkCoach() {
+    if (!supabaseClient || !currentUser) return;
+    const { data, error } = await supabaseClient.rpc("my_is_coach");
+    if (error) return; // programs file not run yet
+    T().coach = data === true; save(); renderTrain();
+  }
+  async function fetchPrograms() {
+    if (!supabaseClient || !currentUser || fetchPrograms.busy) return;
+    fetchPrograms.busy = true;
+    try {
+      const pr = await supabaseClient.from("nn_programs").select("*").order("start_day", { ascending: false });
+      if (pr.error) { console.warn("Programs not loaded:", pr.error.message); return; }
+      const ids = pr.data.map((p) => p.id);
+      const wk = ids.length ? await supabaseClient.from("nn_program_workouts").select("*").in("program_id", ids).order("day_num") : { data: [] };
+      if (wk.error) return;
+      const rs = await supabaseClient.from("nn_program_results").select("workout_id, done_on, results, note").eq("user_id", currentUser.id);
+      const S = P();
+      S.programs = pr.data; S.workouts = wk.data; S.fetched = new Date().toISOString();
+      if (!rs.error) for (const r of rs.data) S.results[r.workout_id] = { ...S.results[r.workout_id], done_on: r.done_on, results: r.results, note: r.note, sent: true };
+      save(); renderTrain(); if (builder.open) renderBuilder();
+    } finally { fetchPrograms.busy = false; }
+  }
+  async function sendProgramResults() {
+    if (!supabaseClient || !currentUser) return;
+    for (const [wid, r] of Object.entries(P().results)) {
+      if (r.sent || !P().workouts.some((w) => w.id === wid)) continue;
+      const { error } = await supabaseClient.from("nn_program_results").upsert({ user_id: currentUser.id, workout_id: wid, done_on: r.done_on, results: r.results, note: r.note || null }, { onConflict: "user_id,workout_id" });
+      if (error) { console.warn("Result not sent:", error.message); return; }
+      r.sent = true; save();
+    }
+  }
+
+  // ---- member view
+  function currentProgram() {
+    const live = P().programs.filter((p) => p.active);
+    if (!live.length) return null;
+    const t = today();
+    const running = live.find((p) => t >= p.start_day && dayNumOf(p, t) <= p.weeks * 7);
+    let prog = live.find((p) => p.id === T().progSel) || running || live[0];
+    return prog;
+  }
+  function videoButton(id) {
+    const wrap = make("div", "video-wrap");
+    const btn = make("button", "btn small blue", "▶ Watch demo"); btn.type = "button";
+    btn.addEventListener("click", () => {
+      if (wrap.querySelector("iframe")) { wrap.querySelector("iframe").remove(); btn.textContent = "▶ Watch demo"; return; }
+      const f = document.createElement("iframe");
+      f.src = `https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1`;
+      f.title = "Movement demo"; f.allow = "accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"; f.allowFullscreen = true;
+      f.className = "video-frame"; wrap.append(f); btn.textContent = "Hide video";
+    });
+    wrap.append(btn);
+    return wrap;
+  }
+  function renderProgram() {
+    const box = $("program-box"); box.replaceChildren();
+    const S = P(), prog = currentProgram();
+    if (!prog) {
+      box.append(make("p", "sub", T().coach ? "No live program yet. Open Program builder above to write one." : "No program yet. When your coach posts your workouts they'll show up here."));
+      return;
+    }
+    const live = S.programs.filter((p) => p.active);
+    if (live.length > 1) {
+      const sel = make("select", "field"); sel.setAttribute("aria-label", "Program");
+      sel.append(...live.map((p) => new Option(p.title, p.id))); sel.value = prog.id;
+      sel.addEventListener("change", () => { T().progSel = sel.value; T().progDay = null; save(); renderProgram(); });
+      box.append(sel);
+    }
+    const total = prog.weeks * 7, t = today(), todayN = dayNumOf(prog, t);
+    let n = T().progDay && T().progDay >= 1 && T().progDay <= total ? T().progDay : Math.min(Math.max(todayN, 1), total);
+    const ws = workoutsOf(prog.id), doneN = ws.filter((w) => S.results[w.id]).length;
+    const head = make("div", "prog-head");
+    head.append(make("h3", "", prog.title), make("p", "sub", `${todayN < 1 ? `Starts ${fmtDay(prog.start_day, { weekday: "long", month: "short", day: "numeric" })}` : todayN > total ? "Finished" : `Week ${Math.ceil(todayN / 7)} of ${prog.weeks}`} · ${doneN} of ${plural(ws.length, "workout")} done`));
+    const bar = make("div", "prog-bar"); const fill = make("span"); fill.style.width = `${ws.length ? Math.round((doneN / ws.length) * 100) : 0}%`; bar.append(fill); head.append(bar);
+    if (prog.notes) head.append(make("p", "prog-notes", prog.notes));
+    box.append(head);
+    // week strip
+    const wk = Math.ceil(n / 7), strip = make("div", "week-strip");
+    const nav = (dir) => { const b = make("button", "link-btn", dir < 0 ? "‹" : "›"); b.type = "button"; b.setAttribute("aria-label", dir < 0 ? "Previous week" : "Next week");
+      b.disabled = dir < 0 ? wk <= 1 : wk >= prog.weeks; b.addEventListener("click", () => { T().progDay = Math.min(Math.max(n + 7 * dir, 1), total); renderProgram(); }); return b; };
+    const days = make("div", "week-days-strip");
+    for (let i = 0; i < 7; i++) {
+      const dn = (wk - 1) * 7 + i + 1, w = ws.find((x) => x.day_num === dn), d = dayDate(prog, dn);
+      const b = make("button", `wday${dn === n ? " on" : ""}${w ? " has" : ""}${w && S.results[w.id] ? " done" : ""}${d === t ? " today" : ""}`); b.type = "button";
+      b.append(make("span", "", DOW_SHORT[i]), make("b", "", w && S.results[w.id] ? "✓" : String(parseKey(d).getDate())));
+      b.addEventListener("click", () => { T().progDay = dn; renderProgram(); });
+      days.append(b);
+    }
+    strip.append(nav(-1), make("span", "wk-label", `Week ${wk}`), nav(1));
+    box.append(strip, days);
+    // the day's workout
+    const w = ws.find((x) => x.day_num === n), d = dayDate(prog, n);
+    const card = make("div", "workout-card");
+    card.append(make("p", "th-date", fmtDay(d, { weekday: "long", month: "short", day: "numeric" })));
+    if (!w) { card.append(make("p", "sub", "Rest day. Recover, walk, stretch. 💤")); box.append(card); return; }
+    card.append(make("h3", "", w.title));
+    if (w.notes) card.append(make("p", "prog-notes", w.notes));
+    const done = S.results[w.id], prevRes = done?.results?.items || [];
+    const inputs = [];
+    (w.items || []).forEach((it, i) => {
+      const el = make("div", `w-item w-${it.t}`);
+      el.append(make("h4", "", itemName(it)));
+      const tgt = itemTarget(it); if (tgt) el.append(make("p", "w-target", tgt));
+      if (it.notes) el.append(make("p", "sub", it.notes));
+      if (it.video) el.append(videoButton(it.video));
+      const prev = prevRes.find((r) => r.i === i);
+      if (it.t === "lift") {
+        const n = Math.min(Math.max(Number(it.sets) || (prev?.sets?.length ?? 3), 1), 12), rows = [];
+        const sets = make("div", "lift-sets");
+        for (let k = 0; k < n; k++) {
+          const ps = prev?.sets?.[k];
+          const row = setRow(ps ? ps.r : /^\d+$/.test(String(it.reps || "")) ? it.reps : "", ps && ps.kg ? toUnit(ps.kg).toFixed(1).replace(/\.0$/, "") : "");
+          sets.append(row); rows.push(row);
+        }
+        [...sets.children].forEach((r, k) => (r.querySelector(".set-n").textContent = `Set ${k + 1}`));
+        el.append(sets); inputs.push({ i, it, rows, sets });
+      } else if (it.t === "cardio") {
+        const row = make("div", "date-row");
+        const dist = make("input", "field"); dist.type = "number"; dist.min = "0"; dist.inputMode = "decimal"; dist.placeholder = "Meters"; dist.value = prev?.m ?? it.dist ?? ""; dist.setAttribute("aria-label", "Distance in meters");
+        const time = make("input", "field"); time.inputMode = "numeric"; time.placeholder = "Time, e.g. 7:45"; time.value = prev?.s ? fmtSecs(prev.s) : ""; time.setAttribute("aria-label", "Time");
+        row.append(dist, time); el.append(row); inputs.push({ i, it, dist, time });
+      }
+      card.append(el);
+    });
+    const note = make("textarea", "field"); note.rows = 2; note.maxLength = 300; note.placeholder = "Note to your coach (optional)"; note.value = done?.note || ""; note.setAttribute("aria-label", "Note to your coach");
+    card.append(note);
+    const btn = make("button", "btn moss block", done ? `Done ✓ ${fmtDay(done.done_on)} · Update` : "Complete workout"); btn.type = "button";
+    const tooOld = d < addDays(t, -30);
+    if (d > t) { btn.disabled = true; btn.textContent = `Opens ${fmtDay(d, { weekday: "short", month: "short", day: "numeric" })}`; }
+    else if (tooOld && !done) { btn.disabled = true; btn.textContent = "Too long ago to log"; }
+    btn.addEventListener("click", () => completeWorkout(prog, w, d, inputs, note.value));
+    card.append(btn);
+    box.append(card);
+  }
+  function completeWorkout(prog, w, d, inputs, noteText) {
+    const S = T(), items = [], newLifts = [], newCardio = [];
+    for (const inp of inputs) {
+      if (inp.it.t === "lift") {
+        const sets = [];
+        for (const row of inp.rows) {
+          const [r, wt] = row.querySelectorAll("input");
+          if (!r.value && !wt.value) continue;
+          const reps = Math.round(Number(r.value)), kg = Number(wt.value || 0);
+          if (!(reps >= 1 && reps <= 999) || !(kg >= 0 && kg <= (state.body.unit === "kg" ? 600 : 1300))) { showNotice(`Check the reps and weight for ${itemName(inp.it)}.`); return; }
+          sets.push({ r: reps, kg: Math.round(fromUnit(kg) * 100) / 100 });
+        }
+        if (sets.length) { items.push({ i: inp.i, sets }); newLifts.push({ id: `l${Date.now()}${inp.i}`, d, move: (inp.it.name || "Lift").slice(0, 40), sets, prog: true, pw: w.id }); }
+      } else {
+        const m = Number(inp.dist.value), secs = inp.time.value ? parseTime(inp.time.value) : null;
+        if (!inp.dist.value && !inp.time.value) continue;
+        if (!(m >= 10 && m <= 400000) || !secs) { showNotice(`Enter the distance (meters) and time for ${itemName(inp.it)}.`); return; }
+        items.push({ i: inp.i, m: Math.round(m), s: secs });
+        newCardio.push({ id: `c${Date.now()}${inp.i}`, d, machine: inp.it.machine || "other", m: Math.round(m), s: secs, prog: true, pw: w.id });
+      }
+    }
+    if (!items.length && inputs.length) { showNotice("Enter at least one set or result first."); return; }
+    // replace an earlier log of this workout
+    S.lifts = S.lifts.filter((e) => e.pw !== w.id); S.cardio = S.cardio.filter((c) => c.pw !== w.id);
+    const prs = [], firsts = [];
+    for (const e of newLifts) { S.lifts.push(e); const r = liftPRs(e); prs.push(...r.prs); firsts.push(r.first); }
+    for (const c of newCardio) { S.cardio.push(c); const r = cardioPRs(c); prs.push(...r.prs); firsts.push(r.first); }
+    P().results[w.id] = { done_on: d, results: { items }, note: noteText.trim().slice(0, 300), sent: false };
+    save(); renderTrain(); void sendProgramResults();
+    const res = { first: !prs.length && firsts.length > 0 && firsts.every(Boolean), prs };
+    afterWorkout(`${w.title} done!`, res.prs.length || res.first ? res : { first: false, prs: [] }, d === today(), { type: "Gym", min: 45 });
+  }
+
+  // ---- coach builder
+  const builder = { open: false, pid: null, day: null, draft: null, aud: "all", people: [], members: [], results: [] };
+  async function loadCoachExtras() {
+    if (!supabaseClient || !T().coach) return;
+    const m = await supabaseClient.rpc("coach_train_members");
+    if (!m.error) builder.members = m.data;
+    if (builder.pid) {
+      const r = await supabaseClient.rpc("coach_program_results", { p_program: builder.pid });
+      if (!r.error) builder.results = r.data;
+      const pm = await supabaseClient.from("nn_program_members").select("user_id").eq("program_id", builder.pid);
+      if (!pm.error) builder.people = pm.data.map((x) => x.user_id);
+    } else { builder.results = []; builder.people = []; }
+    renderBuilder();
+  }
+  function openBuilder() {
+    builder.open = true;
+    builder.pid = builder.pid || P().programs[0]?.id || null;
+    fillProgramForm(); renderBuilder(); void loadCoachExtras();
+    $("coach-builder").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function fillProgramForm() {
+    const p = P().programs.find((x) => x.id === builder.pid);
+    $("b-title").value = p?.title || ""; $("b-notes").value = p?.notes || "";
+    $("b-start").value = p?.start_day || (weekdayOf(today()) === 1 ? today() : mondayOf(addDays(today(), 7)));
+    $("b-weeks").value = p?.weeks || 4; $("b-active").checked = p ? p.active : true;
+    builder.aud = p && !p.for_all ? "some" : "all"; builder.day = null; builder.draft = null;
+  }
+  function renderBuilder() {
+    const S = P();
+    $("coach-builder").hidden = !builder.open;
+    $("train-main").hidden = builder.open;
+    ["train-week", "train-cardio", "train-progress"].forEach((id) => { if (builder.open) $(id).hidden = true; });
+    $("train-coach").hidden = !T().coach || builder.open;
+    if (!builder.open) return;
+    const sel = $("b-prog");
+    sel.replaceChildren(new Option("New program…", ""), ...S.programs.map((p) => new Option(`${p.title}${p.active ? "" : " (hidden)"}`, p.id)));
+    sel.value = builder.pid || "";
+    $("b-del").hidden = !builder.pid;
+    document.querySelectorAll("#b-aud .opt").forEach((o) => o.classList.toggle("on", o.dataset.aud === builder.aud));
+    const ppl = $("b-people"); ppl.hidden = builder.aud !== "some"; ppl.replaceChildren();
+    if (builder.aud === "some") {
+      if (!builder.members.length) ppl.append(make("p", "sub", "No members with Train yet."));
+      for (const m of builder.members) {
+        const l = make("label", "check-line"); const c = make("input"); c.type = "checkbox"; c.value = m.user_id; c.checked = builder.people.includes(m.user_id);
+        c.addEventListener("change", () => { builder.people = c.checked ? [...new Set([...builder.people, m.user_id])] : builder.people.filter((x) => x !== m.user_id); });
+        l.append(c, document.createTextNode(` ${m.display_name}`)); ppl.append(l);
+      }
+    }
+    // calendar
+    const p = S.programs.find((x) => x.id === builder.pid);
+    $("b-cal-wrap").hidden = !p; $("b-results-wrap").hidden = !p;
+    const cal = $("b-cal"); cal.replaceChildren();
+    if (p) {
+      const ws = workoutsOf(p.id);
+      for (let wk = 1; wk <= p.weeks; wk++) {
+        const row = make("div", "b-week");
+        const head = make("div", "b-week-head"); head.append(make("b", "", `Week ${wk}`), make("span", "sub", fmtDay(dayDate(p, (wk - 1) * 7 + 1))));
+        if (wk < p.weeks && ws.some((w) => Math.ceil(w.day_num / 7) === wk)) {
+          const cp = make("button", "link-btn", "Copy to next week"); cp.type = "button";
+          cp.addEventListener("click", () => copyWeek(p, wk)); head.append(cp);
+        }
+        row.append(head);
+        const days = make("div", "b-days");
+        for (let i = 0; i < 7; i++) {
+          const dn = (wk - 1) * 7 + i + 1, w = ws.find((x) => x.day_num === dn);
+          const b = make("button", `b-day${w ? " has" : ""}${builder.day === dn ? " on" : ""}`); b.type = "button";
+          b.append(make("span", "", DOW_SHORT[i]), make("b", "", w ? w.title : "+"));
+          b.addEventListener("click", () => editDay(p, dn));
+          days.append(b);
+        }
+        row.append(days); cal.append(row);
+      }
+    }
+    renderEditor(p);
+    // results
+    const list = $("b-results"); list.replaceChildren();
+    if (p) {
+      if (!builder.results.length) list.append(make("li", "", "No results yet."));
+      for (const r of builder.results) {
+        const w = S.workouts.find((x) => x.id === r.workout_id);
+        const li = make("li");
+        li.append(make("span", "th-date", `${r.display_name} · ${fmtDay(r.done_on, { weekday: "short", month: "short", day: "numeric" })}`), make("span", "th-what", w ? w.title : "Workout"));
+        const lines = (r.results?.items || []).map((x) => {
+          const it = w?.items?.[x.i]; if (!it) return "";
+          return x.sets ? `${itemName(it)}: ${x.sets.map((s) => (s.kg ? `${s.r}×${toUnit(s.kg).toFixed(1).replace(/\.0$/, "")}` : `${s.r}`)).join(", ")}${x.sets.some((s) => s.kg) ? ` ${state.body.unit}` : " reps"}`
+            : `${itemName(it)}: ${fmtDist(x.m)} in ${fmtSecs(x.s)}`;
+        }).filter(Boolean);
+        for (const l of lines) li.append(make("span", "b-res-line", l));
+        if (r.note) li.append(make("span", "b-res-note", `“${r.note}”`));
+        list.append(li);
+      }
+    }
+  }
+  function editDay(p, dn) {
+    const w = workoutsOf(p.id).find((x) => x.day_num === dn);
+    builder.day = dn;
+    builder.draft = { id: w?.id || null, title: w?.title || "", notes: w?.notes || "", items: JSON.parse(JSON.stringify(w?.items || [])) };
+    renderBuilder();
+    $("b-editor").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function itemEditor(it, idx) {
+    const D = builder.draft, card = make("div", `b-item b-${it.t}`);
+    const head = make("div", "b-item-head"); head.append(make("b", "", it.t === "lift" ? "Lift" : it.t === "cardio" ? "Cardio" : "Note"));
+    const ctl = make("span", "b-item-ctl");
+    const mk = (label, aria, fn) => { const b = make("button", "link-btn", label); b.type = "button"; b.setAttribute("aria-label", aria); b.addEventListener("click", fn); ctl.append(b); };
+    mk("↑", "Move up", () => { if (idx > 0) { [D.items[idx - 1], D.items[idx]] = [D.items[idx], D.items[idx - 1]]; renderEditorItems(); } });
+    mk("↓", "Move down", () => { if (idx < D.items.length - 1) { [D.items[idx + 1], D.items[idx]] = [D.items[idx], D.items[idx + 1]]; renderEditorItems(); } });
+    mk("✕", "Remove", () => { D.items.splice(idx, 1); renderEditorItems(); });
+    head.append(ctl); card.append(head);
+    const field = (key, ph, opts = {}) => {
+      const i = make(opts.area ? "textarea" : "input", "field");
+      if (opts.type) i.type = opts.type; if (opts.list) i.setAttribute("list", opts.list); if (opts.area) i.rows = 2;
+      i.placeholder = ph; i.maxLength = opts.max || 80; i.setAttribute("aria-label", ph);
+      i.value = key === "video" ? (it.video ? `https://youtu.be/${it.video}` : "") : it[key] ?? "";
+      i.addEventListener("input", () => {
+        if (key === "video") { it.video = ytId(i.value); i.classList.toggle("bad", Boolean(i.value.trim()) && !it.video); }
+        else if (opts.type === "number") it[key] = i.value === "" ? undefined : Number(i.value);
+        else it[key] = i.value;
+      });
+      return i;
+    };
+    if (it.t === "lift") {
+      card.append(field("name", "Movement, e.g. Back Squat", { list: "lift-moves", max: 40 }));
+      const lab = make("div", "b-3 b-lab"); lab.append(make("span", "", "Sets"), make("span", "", "Reps"), make("span", "", "Load"));
+      const r = make("div", "b-3"); r.append(field("sets", "Sets", { type: "number" }), field("reps", "Reps (5 or 8-10)", { max: 12 }), field("load", "Load (135 lb, 75%, RPE 8)", { max: 30 })); card.append(lab, r);
+    } else if (it.t === "cardio") {
+      const s = make("select", "field"); s.setAttribute("aria-label", "Machine"); s.append(...MACHINES.map((m) => new Option(m.name, m.id))); s.value = it.machine || "row";
+      s.addEventListener("change", () => (it.machine = s.value)); it.machine ||= s.value;
+      card.append(s);
+      const lab = make("div", "date-row b-lab"); lab.append(make("span", "", "Meters"), make("span", "", "Target time"));
+      const r = make("div", "date-row"); r.append(field("dist", "Distance (meters)", { type: "number" }), field("time", "Target time, e.g. 8:00", { max: 12 })); card.append(lab, r);
+    }
+    if (it.t !== "note") card.append(field("video", "YouTube demo link (optional)", { max: 200 }));
+    card.append(field("notes", it.t === "note" ? "Instructions, e.g. Rest 2 min between sets" : "Coaching cues (optional)", { area: true, max: 300 }));
+    return card;
+  }
+  function renderEditorItems() {
+    const box = $("b-items"); box.replaceChildren(...(builder.draft?.items || []).map(itemEditor));
+  }
+  function renderEditor(p) {
+    $("b-editor").hidden = !p || !builder.draft;
+    if (!p || !builder.draft) return;
+    const wk = Math.ceil(builder.day / 7), dow = DOW_SHORT[(builder.day - 1) % 7];
+    $("b-ed-day").textContent = `Week ${wk} · ${dow} ${fmtDay(dayDate(p, builder.day))}`;
+    $("b-w-title").value = builder.draft.title; $("b-w-notes").value = builder.draft.notes;
+    $("b-w-del").hidden = !builder.draft.id;
+    renderEditorItems();
+  }
+  async function saveProgram(e) {
+    e.preventDefault();
+    if (!supabaseClient) return;
+    const title = $("b-title").value.trim(), weeks = Math.round(Number($("b-weeks").value));
+    if (!title) { showNotice("Give the program a name."); return; }
+    if (!(weeks >= 1 && weeks <= 52)) { showNotice("Weeks must be 1 to 52."); return; }
+    const start = mondayOf($("b-start").value || today());
+    const row = { title, notes: $("b-notes").value.trim() || null, start_day: start, weeks, for_all: builder.aud === "all", active: $("b-active").checked, updated_at: new Date().toISOString() };
+    const q = builder.pid ? supabaseClient.from("nn_programs").update(row).eq("id", builder.pid).select().single() : supabaseClient.from("nn_programs").insert(row).select().single();
+    const { data, error } = await q;
+    if (error) { showNotice(`Couldn't save: ${error.message}`); return; }
+    builder.pid = data.id;
+    await supabaseClient.from("nn_program_members").delete().eq("program_id", data.id);
+    if (builder.aud === "some" && builder.people.length) {
+      const r = await supabaseClient.from("nn_program_members").insert(builder.people.map((u) => ({ program_id: data.id, user_id: u })));
+      if (r.error) showNotice(`Saved, but people list failed: ${r.error.message}`);
+    }
+    say(`Program saved. Starts ${fmtDay(start, { weekday: "long", month: "short", day: "numeric" })}.`);
+    await fetchPrograms(); fillProgramForm(); renderBuilder(); void loadCoachExtras();
+  }
+  async function deleteProgram() {
+    if (!builder.pid || !confirm("Delete this program and all its workouts and results?")) return;
+    const { error } = await supabaseClient.from("nn_programs").delete().eq("id", builder.pid);
+    if (error) { showNotice(`Couldn't delete: ${error.message}`); return; }
+    builder.pid = null; await fetchPrograms(); fillProgramForm(); renderBuilder();
+  }
+  async function saveWorkout() {
+    const D = builder.draft, p = P().programs.find((x) => x.id === builder.pid);
+    if (!D || !p) return;
+    D.title = $("b-w-title").value.trim(); D.notes = $("b-w-notes").value.trim();
+    if (!D.title) { showNotice("Give the workout a name."); return; }
+    const items = D.items.map((it) => Object.fromEntries(Object.entries(it).filter(([, v]) => v !== undefined && v !== "" && !(typeof v === "number" && !Number.isFinite(v)))))
+      .filter((it) => it.t === "note" ? it.notes : it.t === "cardio" || it.name);
+    if (D.items.some((it) => it.t === "lift" && !String(it.name || "").trim())) { showNotice("Every lift needs a movement name."); return; }
+    const { data, error } = await supabaseClient.from("nn_program_workouts").upsert({ program_id: p.id, day_num: builder.day, title: D.title, notes: D.notes || null, items, updated_at: new Date().toISOString() }, { onConflict: "program_id,day_num" }).select().single();
+    if (error) { showNotice(`Couldn't save: ${error.message}`); return; }
+    D.id = data.id;
+    say("Workout saved."); builder.day = null; builder.draft = null;
+    await fetchPrograms(); renderBuilder();
+  }
+  async function deleteWorkout() {
+    const D = builder.draft; if (!D?.id || !confirm("Delete this workout?")) return;
+    const { error } = await supabaseClient.from("nn_program_workouts").delete().eq("id", D.id);
+    if (error) { showNotice(`Couldn't delete: ${error.message}`); return; }
+    builder.day = null; builder.draft = null; await fetchPrograms(); renderBuilder();
+  }
+  async function copyWeek(p, wk) {
+    const src = workoutsOf(p.id).filter((w) => Math.ceil(w.day_num / 7) === wk);
+    const rows = src.map((w) => ({ program_id: p.id, day_num: w.day_num + 7, title: w.title, notes: w.notes, items: w.items, updated_at: new Date().toISOString() }));
+    if (workoutsOf(p.id).some((w) => Math.ceil(w.day_num / 7) === wk + 1) && !confirm(`Week ${wk + 1} already has workouts. Replace the matching days?`)) return;
+    const { error } = await supabaseClient.from("nn_program_workouts").upsert(rows, { onConflict: "program_id,day_num" });
+    if (error) { showNotice(`Couldn't copy: ${error.message}`); return; }
+    say(`Week ${wk} copied to week ${wk + 1}. Now bump the weights!`);
+    await fetchPrograms(); renderBuilder();
+  }
+  function initPrograms() {
+    $("coach-open").addEventListener("click", openBuilder);
+    $("builder-close").addEventListener("click", () => { builder.open = false; builder.draft = null; builder.day = null; renderBuilder(); renderTrain(); });
+    $("b-prog").addEventListener("change", (e) => { builder.pid = e.target.value || null; fillProgramForm(); renderBuilder(); void loadCoachExtras(); });
+    $("b-new").addEventListener("click", () => { builder.pid = null; fillProgramForm(); renderBuilder(); $("b-title").focus(); });
+    $("b-aud").addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o) return; builder.aud = o.dataset.aud; renderBuilder(); });
+    $("b-prog-form").addEventListener("submit", saveProgram);
+    $("b-del").addEventListener("click", deleteProgram);
+    const add = (t) => { builder.draft.items.push(t === "lift" ? { t, sets: 3, reps: "8" } : t === "cardio" ? { t, machine: "row" } : { t }); renderEditorItems(); };
+    $("b-add-lift").addEventListener("click", () => add("lift"));
+    $("b-add-cardio").addEventListener("click", () => add("cardio"));
+    $("b-add-note").addEventListener("click", () => add("note"));
+    $("b-w-title").addEventListener("input", (e) => (builder.draft.title = e.target.value));
+    $("b-w-notes").addEventListener("input", (e) => (builder.draft.notes = e.target.value));
+    $("b-w-save").addEventListener("click", saveWorkout);
+    $("b-w-del").addEventListener("click", deleteWorkout);
+    $("b-w-close").addEventListener("click", () => { builder.day = null; builder.draft = null; renderBuilder(); });
+  }
+
   // ---------------------------------------------------------------- start
   initTrain();
+  initPrograms();
   const frozeNow = autoFreeze();
   route();
   refresh();

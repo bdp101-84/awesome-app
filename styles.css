@@ -543,3 +543,55 @@ details.more summary { cursor: pointer; font-weight: 900; color: var(--ink-2); }
 #cardio-race-name { margin-top: 8px; }
 .week-rate .opt { flex: 1; }
 .tag { font-size: 11px; font-weight: 900; padding: 1px 6px; border-radius: 8px; background: #eaf3ff; color: var(--fjord-d); margin-left: 6px; }
+
+/* ---------- coach programs ---------- */
+.coach-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #fff8e1; border-color: #ffd96a; }
+.builder .b-block { margin-top: 12px; }
+.b-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.b-people { display: grid; gap: 2px; margin-top: 6px; }
+.b-cal { display: grid; gap: 12px; margin-top: 8px; }
+.b-week-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.b-week-head .link-btn { margin-left: auto; font-size: 13px; }
+.b-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.b-day { display: grid; gap: 2px; padding: 6px 2px; min-height: 58px; border: 2px dashed var(--line); border-radius: 10px; background: #fff; font: inherit; cursor: pointer; text-align: center; }
+.b-day span { font-size: 11px; font-weight: 900; color: var(--muted); }
+.b-day b { font-size: 11px; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.b-day.has { border-style: solid; border-color: #9fd8ff; background: #eef8ff; }
+.b-day.on { border-color: var(--fjord-d); box-shadow: 0 0 0 2px var(--fjord-d) inset; }
+.b-editor { border-top: 2px solid var(--line); padding-top: 12px; }
+.b-items { display: grid; gap: 10px; margin-top: 12px; }
+.b-item { display: grid; gap: 6px; padding: 10px; border: 2px solid var(--line); border-radius: 14px; }
+.b-item.b-lift { border-color: #ffc89a; } .b-item.b-cardio { border-color: #9fd8ff; }
+.b-item-head { display: flex; align-items: center; }
+.b-item-ctl { margin-left: auto; display: flex; gap: 10px; }
+.b-3 { display: grid; grid-template-columns: 64px 1fr 1.3fr; gap: 6px; }
+.field.bad { border-color: var(--berry-d); }
+.b-res-line { grid-column: 1; font-size: 14px; }
+.b-res-note { grid-column: 1; font-size: 14px; font-style: italic; color: var(--muted); }
+#program-box { margin-top: 10px; }
+.prog-head h3 { margin: 0; }
+.prog-bar { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; margin: 6px 0; }
+.prog-bar span { display: block; height: 100%; background: var(--moss); border-radius: 6px; }
+.prog-notes { font-size: 14px; color: var(--muted); margin: 4px 0; white-space: pre-line; }
+.week-strip { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
+.week-strip .link-btn { font-size: 24px; padding: 0 10px; }
+.week-strip .link-btn:disabled { opacity: .3; }
+.wk-label { font-weight: 900; }
+.week-days-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+.wday { display: grid; gap: 2px; padding: 6px 0; border: 2px solid var(--line); border-radius: 12px; background: #fff; font: inherit; cursor: pointer; }
+.wday span { font-size: 11px; font-weight: 900; color: var(--muted); }
+.wday b { font-size: 15px; }
+.wday.has { border-color: #ffc89a; background: #fff4ea; }
+.wday.done { border-color: var(--moss); background: #e9f9ec; color: #1f7a35; }
+.wday.today span { color: var(--fjord-d); }
+.wday.on { box-shadow: 0 0 0 2px var(--fjord-d); }
+.workout-card { margin-top: 12px; display: grid; gap: 8px; }
+.workout-card h3 { margin: 0; }
+.w-item { padding: 10px 12px; border: 2px solid var(--line); border-radius: 14px; display: grid; gap: 6px; }
+.w-item h4 { margin: 0; font-size: 17px; }
+.w-item.w-lift { border-color: #ffc89a; } .w-item.w-cardio { border-color: #9fd8ff; }
+.w-target { margin: 0; font-weight: 900; color: var(--fjord-d); }
+.w-item .lift-sets { margin: 0; }
+.video-wrap { display: grid; gap: 8px; justify-items: start; }
+.video-frame { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; }
+.b-lab { font-size: 12px; font-weight: 900; color: var(--muted); margin-bottom: -4px; }
