@@ -53,7 +53,7 @@
   const ADDONS = [
     { id: "coach-weekly", name: "Weekly coach check-ins", price: 5, desc: "Every week a coach reviews your progress, cheers your wins and keeps you accountable.", icon: "pen" },
     { id: "consult-monthly", name: "Monthly 1-on-1 consult", price: 100, desc: "A 45-minute video call each month to set goals and fix what's stuck. Pick a time that works for you.", icon: "heart", booking: true },
-    { id: "programs", name: "Workout programs", price: 100, desc: "Step-by-step plans for home or gym, matched to your level.", icon: "run" },
+    { id: "programs", name: "Workout programs", price: 100, desc: "Step-by-step plans for home or gym, plus the Train tab: log lifts and cardio, get PR alerts and progress charts.", icon: "run" },
     { id: "meals", name: "Meal plans", price: 100, desc: "Simple weekly meals and grocery lists that fit your goals.", icon: "meal" },
     { id: "bundle", name: "The full Viking bundle", price: 200, desc: "All four: weekly check-ins, a monthly 1-on-1, workout programs and meal plans.", icon: "chest", bundle: true }
   ];
@@ -632,7 +632,7 @@
 
   function refresh() {
     G = compute();
-    renderTop(); renderToday(); renderSaga(); renderBody(); renderRewards(); renderSeason(); renderReminder(); scheduleNative(); queueSync();
+    renderTop(); renderToday(); renderSaga(); renderBody(); renderTrain(); renderRewards(); renderSeason(); renderReminder(); scheduleNative(); queueSync();
   }
 
   // ---------------------------------------------------------------- actions
@@ -1381,6 +1381,7 @@
     currentUser = user; hasJoined = Boolean(data);
     currentDisplayName = data?.display_name || user.user_metadata?.display_name?.trim() || "";
     updateAuthUI();
+    void checkTrainAccess();
     setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
     await loadLeaderboard();
     queueSync(0);
@@ -1520,7 +1521,7 @@
     try {
       const { error } = await supabaseClient.auth.signOut();
       if (error) throw error;
-      currentUser = null; currentDisplayName = ""; hasJoined = false; clearChat(); updateAuthUI();
+      currentUser = null; currentDisplayName = ""; hasJoined = false; clearChat(); updateAuthUI(); if (state.train) { state.train.access = { ok: false, checked: null }; save(); renderTrain(); }
       setStatus("You're signed out."); $("leaderboard-list").replaceChildren(make("li", "", "Sign in to see the leaderboard.")); $("podium").hidden = true;
     } catch (e) { showNotice(`Could not sign out: ${e.message || "unexpected error"}`); }
   }
@@ -1619,7 +1620,7 @@
   }
 
   // ---------------------------------------------------------------- routing
-  const VIEWS = ["today", "saga", "body", "rewards", "ranks", "coach"];
+  const VIEWS = ["today", "saga", "body", "train", "rewards", "ranks", "coach"];
   function go(view) { if (location.hash !== `#${view}`) location.hash = view; else route(); }
   function route() {
     const h = location.hash.slice(1);
@@ -1627,6 +1628,7 @@
     document.querySelectorAll("main > .view").forEach((v) => (v.hidden = v.dataset.view !== view));
     document.querySelectorAll(".tab").forEach((t) => (t.dataset.view === view ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
     if (VIEWS.includes(h)) window.scrollTo({ top: 0 });
+    if (view === "train") void checkTrainAccess();
     else if (h) document.getElementById(h)?.scrollIntoView({ behavior: "smooth" });
   }
   window.addEventListener("hashchange", route);
@@ -1843,7 +1845,269 @@
     renderNotifyStatus();
   });
 
+  // ---------------------------------------------------------------- train: workouts and cardio (Workout programs add-on)
+  const TRAIN_PRICE = 100;
+  const MOVEMENTS = ["Back Squat", "Front Squat", "Deadlift", "Romanian Deadlift", "Bench Press", "Incline Bench Press", "Overhead Press",
+    "Push Press", "Barbell Row", "Pull-up", "Chin-up", "Dip", "Push-up", "Power Clean", "Clean and Jerk", "Snatch", "Thruster",
+    "Hip Thrust", "Walking Lunge", "Bulgarian Split Squat", "Dumbbell Bench Press", "Dumbbell Shoulder Press", "Kettlebell Swing",
+    "Goblet Squat", "Lat Pulldown", "Leg Press", "Bicep Curl", "Tricep Extension", "Wall Ball", "Box Jump"];
+  const MACHINES = [
+    { id: "row", name: "Rower", per: 500 }, { id: "ski", name: "SkiErg", per: 500 }, { id: "bikeerg", name: "BikeErg", per: 1000 },
+    { id: "airbike", name: "Air bike (Assault / Echo)", per: 1000 }, { id: "run", name: "Run", per: 1000 }, { id: "other", name: "Other cardio", per: 1000 }];
+  const machineOf = (id) => MACHINES.find((m) => m.id === id) || MACHINES[MACHINES.length - 1];
+  const T = () => (state.train ||= { access: { ok: false, checked: null }, lifts: [], cardio: [], mode: "lift", promo: null });
+  const e1rm = (kg, reps) => (reps <= 1 ? kg : kg * (1 + reps / 30));
+  const moveKey = (s) => s.trim().toLowerCase().replace(/\s+/g, " ");
+  const fmtSecs = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+  const parseTime = (v) => { const p = String(v).trim().split(":").map(Number); if (!p.length || p.some((n) => !Number.isFinite(n) || n < 0)) return null; return p.reduce((a, n) => a * 60 + n, 0) || null; };
+  const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2).replace(/\.?0+$/, "")} km` : `${Math.round(m)} m`);
+  const hasTrain = () => Boolean(T().access.ok && T().access.checked && Date.now() - Date.parse(T().access.checked) < 7 * 864e5);
+
+  async function checkTrainAccess() {
+    if (!supabaseClient || !currentUser) return;
+    const { data, error } = await supabaseClient.rpc("my_train_access");
+    if (error) { console.warn("Train access check failed:", error.message); return; }
+    T().access = { ok: data === true, checked: new Date().toISOString() }; save(); renderTrain();
+  }
+
+  // Best numbers for one movement, from entries before (and not including) `skip`.
+  function liftBests(key, skip) {
+    const b = { kg: 0, e1: 0, reps: 0, vol: 0, n: 0 };
+    for (const e of T().lifts) {
+      if (e === skip || moveKey(e.move) !== key) continue;
+      b.n++; let vol = 0;
+      for (const s of e.sets) { b.kg = Math.max(b.kg, s.kg); b.reps = Math.max(b.reps, s.r); if (s.r <= 12) b.e1 = Math.max(b.e1, e1rm(s.kg, s.r)); vol += s.kg * s.r; }
+      b.vol = Math.max(b.vol, vol);
+    }
+    return b;
+  }
+  function liftPRs(entry) {
+    const key = moveKey(entry.move), old = liftBests(key, entry), out = [];
+    if (!old.n) return { first: true, prs: [] };
+    const top = Math.max(...entry.sets.map((s) => s.kg)), reps = Math.max(...entry.sets.map((s) => s.r));
+    const e1 = Math.max(0, ...entry.sets.filter((s) => s.r <= 12).map((s) => e1rm(s.kg, s.r)));
+    const vol = entry.sets.reduce((a, s) => a + s.kg * s.r, 0);
+    if (top > 0 && top > old.kg + 0.01) out.push(`Heaviest ${entry.move}: ${fmtW(top)} (was ${fmtW(old.kg)})`);
+    else if (e1 > old.e1 + 0.01 && old.e1 > 0) out.push(`Estimated 1-rep max: ${fmtW(e1)} (was ${fmtW(old.e1)})`);
+    if (top === 0 && reps > old.reps) out.push(`Most reps in a set: ${reps} (was ${old.reps})`);
+    if (vol > old.vol + 0.01 && old.vol > 0 && !out.length) out.push(`Most volume in one session: ${fmtW(vol, 0)} (was ${fmtW(old.vol, 0)})`);
+    return { first: false, prs: out };
+  }
+  function cardioBests(machine, skip) {
+    const b = { pace: Infinity, m: 0, cal: 0, n: 0, times: {} };
+    for (const c of T().cardio) {
+      if (c === skip || c.machine !== machine) continue;
+      b.n++;
+      const per = machineOf(machine).per;
+      if (c.m >= per / 2) b.pace = Math.min(b.pace, (c.s / c.m) * per);
+      b.m = Math.max(b.m, c.m); b.cal = Math.max(b.cal, c.cal || 0);
+      b.times[c.m] = Math.min(b.times[c.m] ?? Infinity, c.s);
+    }
+    return b;
+  }
+  function cardioPRs(c) {
+    const old = cardioBests(c.machine, c), mc = machineOf(c.machine), out = [];
+    if (!old.n) return { first: true, prs: [] };
+    const pace = c.m >= mc.per / 2 ? (c.s / c.m) * mc.per : Infinity;
+    if (old.times[c.m] !== undefined && c.s < old.times[c.m]) out.push(`Fastest ${fmtDist(c.m)}: ${fmtSecs(c.s)} (was ${fmtSecs(old.times[c.m])})`);
+    else if (pace < old.pace) out.push(`Fastest pace: ${fmtSecs(pace)} per ${fmtDist(mc.per)} (was ${fmtSecs(old.pace)})`);
+    if (c.m > old.m) out.push(`Longest distance: ${fmtDist(c.m)} (was ${fmtDist(old.m)})`);
+    if ((c.cal || 0) > old.cal && old.cal > 0) out.push(`Most calories: ${c.cal} (was ${old.cal})`);
+    return { first: false, prs: out };
+  }
+  function afterWorkout(title, res, isToday, activity) {
+    const body = res.first ? ["First one logged. That's your starting line. Beat it next time!"] : res.prs.length ? res.prs.map((p) => `🏆 ${p}`) : ["Logged. Every rep counts. Keep stacking them."];
+    const actions = [{ label: "Nice!", cls: res.prs.length ? "btn gold" : "btn" }];
+    if (isToday && !isDone(today(), "required-be-active")) actions.unshift({ label: "Also check off Be active", cls: "btn moss", run: () => {
+      (state.activity[today()] ||= []).push(activity); save();
+      toggleHabit("required-be-active", document.querySelector('.quest[data-id="required-be-active"]') || document.body);
+    } });
+    openModal({ title: res.prs.length ? "New PR!" : title, body, viking: true, actions, onOpen: (v) => (res.prs.length ? v?.celebrate?.() : v?.cheer?.()) });
+    if (res.prs.length) { sfx.perfect?.(); say(`New PR! ${res.prs[0]}. Odin is impressed.`); }
+  }
+
+  function setRow(r = "", w = "") {
+    const row = make("div", "set-row");
+    const n = make("span", "set-n");
+    const reps = make("input", "field"); reps.type = "number"; reps.min = "1"; reps.max = "999"; reps.inputMode = "numeric"; reps.placeholder = "Reps"; reps.value = r; reps.setAttribute("aria-label", "Reps");
+    const wt = make("input", "field"); wt.type = "number"; wt.min = "0"; wt.step = "0.5"; wt.inputMode = "decimal"; wt.placeholder = `Weight (${state.body.unit})`; wt.value = w; wt.setAttribute("aria-label", "Weight");
+    const rm = make("button", "link-btn", "✕"); rm.type = "button"; rm.setAttribute("aria-label", "Remove set");
+    rm.addEventListener("click", () => { if ($("lift-sets").children.length > 1) { row.remove(); numberSets(); } });
+    row.append(n, reps, wt, rm);
+    return row;
+  }
+  const numberSets = () => [...$("lift-sets").children].forEach((r, i) => (r.querySelector(".set-n").textContent = `Set ${i + 1}`));
+
+  function saveLift(e) {
+    e.preventDefault();
+    const move = $("lift-move").value.trim().replace(/\s+/g, " ").slice(0, 40), d = $("lift-date").value || today();
+    if (!move) { showNotice("Pick or type a movement."); return; }
+    if (d > today()) { showNotice("You can't log a workout in the future."); return; }
+    const sets = [];
+    for (const row of $("lift-sets").children) {
+      const [r, w] = row.querySelectorAll("input");
+      if (!r.value && !w.value) continue;
+      const reps = Math.round(Number(r.value)), wt = Number(w.value || 0);
+      if (!(reps >= 1 && reps <= 999) || !(wt >= 0 && wt <= (state.body.unit === "kg" ? 600 : 1300))) { showNotice("Check your reps and weight."); return; }
+      sets.push({ r: reps, kg: Math.round(fromUnit(wt) * 100) / 100 });
+    }
+    if (!sets.length) { showNotice("Add at least one set with reps."); return; }
+    const entry = { id: `l${Date.now()}`, d, move, sets };
+    T().lifts.push(entry); save();
+    const res = liftPRs(entry);
+    $("lift-sets").replaceChildren(setRow()); numberSets();
+    T().chart = { kind: "lift", key: moveKey(move) };
+    renderTrain();
+    afterWorkout(`${move} logged`, res, d === today(), { type: "Gym", min: 30 });
+  }
+  function saveCardio(e) {
+    e.preventDefault();
+    const machine = $("cardio-machine").value, d = $("cardio-date").value || today();
+    const dist = Number($("cardio-dist").value), unit = $("cardio-dist-unit").value, secs = parseTime($("cardio-time").value), cal = Math.round(Number($("cardio-cal").value || 0));
+    if (d > today()) { showNotice("You can't log a workout in the future."); return; }
+    const m = unit === "km" ? dist * 1000 : unit === "mi" ? dist * 1609.344 : dist;
+    if (!(m >= 10 && m <= 400000)) { showNotice("Enter the distance."); return; }
+    if (!secs || secs > 24 * 3600) { showNotice("Enter the time as minutes:seconds, e.g. 7:45."); return; }
+    if (!(cal >= 0 && cal <= 9999)) { showNotice("Check the calories."); return; }
+    const c = { id: `c${Date.now()}`, d, machine, m: Math.round(m), s: secs, ...(cal ? { cal } : {}) };
+    T().cardio.push(c); save();
+    const res = cardioPRs(c);
+    $("cardio-form").reset(); $("cardio-machine").value = machine; $("cardio-date").value = today();
+    T().chart = { kind: "cardio", key: machine };
+    renderTrain();
+    afterWorkout(`${machineOf(machine).name} logged`, res, d === today(), { type: machine === "run" ? "Run" : machine === "row" || machine === "ski" ? "Other" : "Bike", min: Math.max(1, Math.round(secs / 60)) });
+  }
+
+  // Progress chart, bests and history for the picked movement or machine.
+  function renderTrainProgress() {
+    const S = T(), pick = $("train-pick"), box = $("train-chart"), stats = $("train-stats");
+    const moves = [...new Map(S.lifts.map((e) => [moveKey(e.move), e.move])).entries()];
+    const machines = [...new Set(S.cardio.map((c) => c.machine))];
+    const opts = [...moves.map(([k, name]) => ({ v: `lift|${k}`, t: name })), ...machines.map((m) => ({ v: `cardio|${m}`, t: machineOf(m).name }))];
+    pick.replaceChildren(...opts.map((o) => new Option(o.t, o.v)));
+    $("train-progress").hidden = !opts.length;
+    if (!opts.length) return;
+    let cur = S.chart ? `${S.chart.kind}|${S.chart.key}` : opts[0].v;
+    if (!opts.some((o) => o.v === cur)) cur = opts[0].v;
+    pick.value = cur;
+    const [kind, key] = cur.split("|");
+    box.replaceChildren(); stats.replaceChildren();
+    const stat = (v, l) => { const d = make("div", "stat"); d.append(make("b", "", v), make("span", "", l)); stats.append(d); };
+    if (kind === "lift") {
+      const list = S.lifts.filter((e) => moveKey(e.move) === key).sort((a, b) => (a.d < b.d ? -1 : 1));
+      const byDay = {};
+      for (const e of list) for (const s of e.sets) { const v = s.kg > 0 ? (s.r <= 12 ? e1rm(s.kg, s.r) : s.kg) : s.r; byDay[e.d] = Math.max(byDay[e.d] || 0, v); }
+      const bw = list.every((e) => e.sets.every((s) => s.kg === 0));
+      const pts = Object.entries(byDay).sort().map(([d, v]) => ({ d, v: bw ? v : Math.round(toUnit(v) * 10) / 10 }));
+      const b = liftBests(key, null);
+      if (bw) { stat(String(b.reps), "most reps"); } else { stat(fmtW(b.kg, 1), "heaviest"); stat(b.e1 ? fmtW(b.e1, 0) : "–", "est. 1-rep max"); }
+      stat(String(b.n), "sessions");
+      $("train-chart-title").textContent = bw ? "Most reps per session" : `Estimated 1-rep max (${state.body.unit})`;
+      box.append(lineChart(pts, { unit: bw ? "reps" : state.body.unit }));
+    } else {
+      const mc = machineOf(key), list = S.cardio.filter((c) => c.machine === key && c.m >= mc.per / 2).sort((a, b) => (a.d < b.d ? -1 : 1));
+      const byDay = {};
+      for (const c of list) { const p = (c.s / c.m) * mc.per; byDay[c.d] = Math.min(byDay[c.d] ?? Infinity, p); }
+      const pts = Object.entries(byDay).sort().map(([d, v]) => ({ d, v: Math.round(v) }));
+      const b = cardioBests(key, null);
+      stat(Number.isFinite(b.pace) ? fmtSecs(b.pace) : "–", `best pace /${fmtDist(mc.per)}`); stat(fmtDist(b.m), "longest"); stat(String(b.n), "sessions");
+      $("train-chart-title").textContent = `Pace per ${fmtDist(mc.per)} in seconds (lower is faster)`;
+      if (pts.length) box.append(lineChart(pts, { unit: "seconds" }));
+    }
+    // progressions: this month vs the month before
+    const prog = $("train-prog"); prog.replaceChildren();
+    const t = today(), a = addDays(t, -27), b0 = addDays(t, -55);
+    for (const [k, name] of moves) {
+      const best = (from, to) => Math.max(0, ...S.lifts.filter((e) => moveKey(e.move) === k && e.d >= from && e.d <= to).flatMap((e) => e.sets.filter((s) => s.kg > 0 && s.r <= 12).map((s) => e1rm(s.kg, s.r))));
+      const now = best(a, t), before = best(b0, addDays(a, -1));
+      if (now && before) { const pct = Math.round(((now - before) / before) * 100); prog.append(make("li", pct > 0 ? "up" : pct < 0 ? "down" : "", `${name}: ${pct > 0 ? "▲" : pct < 0 ? "▼" : "="} ${Math.abs(pct)}% est. 1-rep max vs last month`)); }
+    }
+    for (const m of machines) {
+      const mc = machineOf(m);
+      const best = (from, to) => Math.min(Infinity, ...S.cardio.filter((c) => c.machine === m && c.d >= from && c.d <= to && c.m >= mc.per / 2).map((c) => (c.s / c.m) * mc.per));
+      const now = best(a, t), before = best(b0, addDays(a, -1));
+      if (Number.isFinite(now) && Number.isFinite(before)) { const pct = Math.round(((before - now) / before) * 100); prog.append(make("li", pct > 0 ? "up" : pct < 0 ? "down" : "", `${mc.name}: ${pct > 0 ? "▲ faster" : pct < 0 ? "▼ slower" : "= same"} pace by ${Math.abs(pct)}% vs last month`)); }
+    }
+    $("train-prog-wrap").hidden = !prog.children.length;
+  }
+  function renderTrainHistory() {
+    const S = T(), list = $("train-history"); list.replaceChildren();
+    const all = [...S.lifts.map((e) => ({ ...e, kind: "lift", ref: e })), ...S.cardio.map((c) => ({ ...c, kind: "cardio", ref: c }))]
+      .sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : b.id.localeCompare(a.id))).slice(0, 30);
+    $("train-empty").hidden = all.length > 0;
+    for (const e of all) {
+      const li = make("li");
+      const what = e.kind === "lift"
+        ? `${e.move}: ${e.sets.map((s) => (s.kg ? `${s.r}×${toUnit(s.kg).toFixed(1).replace(/\.0$/, "")}` : `${s.r} reps`)).join(", ")}${e.sets.some((s) => s.kg) ? ` ${state.body.unit}` : ""}`
+        : `${machineOf(e.machine).name}: ${fmtDist(e.m)} in ${fmtSecs(e.s)}${e.cal ? ` · ${e.cal} cal` : ""}`;
+      li.append(make("span", "th-date", fmtDay(e.d, { weekday: "short", month: "short", day: "numeric" })), make("span", "th-what", what));
+      const rm = make("button", "link-btn", "Delete"); rm.type = "button";
+      rm.addEventListener("click", () => {
+        if (e.kind === "lift") S.lifts = S.lifts.filter((x) => x !== e.ref); else S.cardio = S.cardio.filter((x) => x !== e.ref);
+        save(); renderTrain();
+      });
+      li.append(rm); list.append(li);
+    }
+  }
+  function renderTrainLocked() {
+    const S = T(), signedIn = Boolean(currentUser);
+    $("train-price").textContent = S.promo ? `$${(S.promo.cents / 100).toFixed(0)}/month` : `$${TRAIN_PRICE}/month`;
+    $("train-price-note").textContent = S.promo ? `Promo ${S.promo.code} applied. That's on top of your app membership.` : "Monthly add-on. Cancel anytime.";
+    $("train-signin").hidden = signedIn;
+    $("train-buy").hidden = !signedIn; $("train-promo-form").hidden = !signedIn; $("train-recheck").hidden = !signedIn;
+    const want = state.interest.programs && !state.interest.programs.removed;
+    $("train-buy").textContent = want ? "You're on the list ✓" : `Unlock for ${$("train-price").textContent}`;
+    $("train-buy").disabled = Boolean(want);
+  }
+  function renderTrain() {
+    if (!$("view-train")) return;
+    const open = hasTrain();
+    $("train-locked").hidden = open; $("train-open").hidden = !open;
+    if (!open) return renderTrainLocked();
+    const S = T();
+    document.querySelectorAll("#train-mode .opt").forEach((o) => o.classList.toggle("on", o.dataset.mode === S.mode));
+    document.querySelectorAll("#train-unit .opt").forEach((o) => o.classList.toggle("on", o.dataset.unit === state.body.unit));
+    $("lift-form").hidden = S.mode !== "lift"; $("cardio-form").hidden = S.mode !== "cardio";
+    for (const id of ["lift-date", "cardio-date"]) { if (!$(id).value) $(id).value = today(); $(id).max = today(); }
+    if (!$("lift-sets").children.length) { $("lift-sets").append(setRow(), setRow(), setRow()); numberSets(); }
+    $("lift-sets").querySelectorAll("input[aria-label=Weight]").forEach((i) => (i.placeholder = `Weight (${state.body.unit})`));
+    renderTrainProgress(); renderTrainHistory();
+  }
+  function initTrain() {
+    $("lift-moves").replaceChildren(...MOVEMENTS.map((m) => new Option(m)));
+    $("cardio-machine").replaceChildren(...MACHINES.map((m) => new Option(m.name, m.id)));
+    $("train-mode").addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o) return; T().mode = o.dataset.mode; save(); renderTrain(); });
+    $("train-unit").addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o) return; state.body.unit = o.dataset.unit; save(); renderTrain(); renderBody(); });
+    $("lift-add-set").addEventListener("click", () => {
+      const last = $("lift-sets").lastElementChild, [r, w] = last ? [...last.querySelectorAll("input")].map((i) => i.value) : ["", ""];
+      $("lift-sets").append(setRow(r, w)); numberSets();
+    });
+    $("lift-form").addEventListener("submit", saveLift);
+    $("cardio-form").addEventListener("submit", saveCardio);
+    $("cardio-machine").addEventListener("change", () => { $("cardio-dist-unit").value = machineOf($("cardio-machine").value).per === 500 ? "m" : $("cardio-dist-unit").value; });
+    $("train-pick").addEventListener("change", (e) => { const [kind, key] = e.target.value.split("|"); T().chart = { kind, key }; save(); renderTrainProgress(); });
+    $("train-promo-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const code = $("train-promo").value.trim().toUpperCase();
+      if (!code || !supabaseClient || !currentUser) return;
+      const { data, error } = await supabaseClient.rpc("check_promo_code", { p_code: code, p_product: "programs" });
+      if (error) { showNotice("Couldn't check that code right now. Try again soon."); return; }
+      if (data === null || data === undefined) { showNotice("That code isn't valid."); return; }
+      T().promo = { code, cents: data }; save(); renderTrainLocked();
+      say(`Code ${code} applied. Welcome to the family!`); viking?.cheer?.();
+    });
+    $("train-buy").addEventListener("click", () => {
+      const S = T();
+      state.interest.programs = { price: S.promo ? `$${S.promo.cents / 100}/mo with ${S.promo.code}` : `$${TRAIN_PRICE}/mo`, note: "From the Train tab", sent: false };
+      save(); void sendInterest(); renderTrainLocked(); renderAddons();
+      openModal({ title: "You're on the list!", viking: true, body: ["Payments open very soon. We'll unlock Train on your account the moment they do.", "Already paid or got access from your coach? Tap \"I already have access\"."], onOpen: (v) => v?.cheer?.() });
+    });
+    $("train-recheck").addEventListener("click", async () => { await checkTrainAccess(); if (!hasTrain()) showNotice("No access on this account yet. If you just paid, give it a minute and try again."); });
+    $("train-signin").addEventListener("click", () => go("ranks"));
+  }
+
   // ---------------------------------------------------------------- start
+  initTrain();
   const frozeNow = autoFreeze();
   route();
   refresh();
