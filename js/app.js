@@ -25,9 +25,9 @@
   const LEVEL_NAMES = { advanced: "Advanced", intermediate: "Intermediate", beginner: "Beginner" };
   const GOALS = {
     "required-wake-up-early": { kind: "wake", levels: { advanced: "04:00", intermediate: "05:00", beginner: "06:00" }, blurb: { beginner: "Still crushing it" } },
-    "required-read": { kind: "timer", levels: { advanced: 20, intermediate: 15, beginner: 10 } },
+    "required-read": { kind: "timer", levels: { advanced: 20, intermediate: 15, beginner: 10 }, styles: ["Read", "Audiobook", "Podcast"], title: "Read, audiobook or podcast" },
     "required-stretch": { kind: "timer", fixed: 10 },
-    "required-meditate": { kind: "timer", levels: { advanced: 10, beginner: 5 }, styles: ["Meditate", "Sit still"] },
+    "required-meditate": { kind: "timer", levels: { advanced: 10, beginner: 5 }, styles: ["Meditate", "Sit still"], title: "Meditate or sit still" },
     "required-be-active": { kind: "activity" }
   };
   const GOAL_LOCK_DAYS = 99, GOAL_GRACE_DAYS = 3, WAKE_GRACE_MIN = 60;
@@ -206,7 +206,7 @@
     return { def, level, setOn: g.setOn || null, style: g.style || def.styles?.[0], value: def.levels ? def.levels[level] : def.fixed };
   };
   const fmtTime = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
-  const habitName = (req) => (req.id === "required-meditate" ? goalOf(req.id).style : req.name);
+  const habitName = (req) => (GOALS[req.id]?.styles ? goalOf(req.id).style : req.name);
   function goalText(id) {
     const g = goalOf(id); if (!g) return "";
     const lvl = g.level ? ` · ${LEVEL_NAMES[g.level]}` : "";
@@ -396,7 +396,7 @@
       b.dataset.id = req.id;
       const icon = make("span", "q-icon"); icon.innerHTML = svgIcon(QUEST_ICONS[req.icon]);
       const text = make("span");
-      text.append(make("span", "q-name", req.id === "required-meditate" ? habitName(req) : habit?.name || req.name));
+      text.append(make("span", "q-name", GOALS[req.id]?.styles ? habitName(req) : habit?.name || req.name));
       const hs = habitStreak(req.id), gt = goalText(req.id);
       text.append(make("span", "q-sub", [gt, hs ? `🔥 ${plural(hs, "day")}` : (gt ? "" : "+10 pts")].filter(Boolean).join(" · ")));
       const check = make("span", "q-check"); check.innerHTML = useIcon("i-check", "");
@@ -652,7 +652,7 @@
       const g = goalOf(id), lock = goalLock(id), req = REQUIRED_HABITS.find((h) => h.id === id);
       picks[id] = { level: g.level, style: g.style };
       const box = make("div", "goal-row");
-      box.append(make("h3", "", req.id === "required-meditate" ? "Meditate or sit still" : req.name));
+      box.append(make("h3", "", def.title || req.name));
       if (def.styles) {
         const st = make("div", "seg");
         def.styles.forEach((name) => {
@@ -718,7 +718,7 @@
   }
   function habitProgress() {
     const t = today(), a = addDays(t, -29), b = addDays(t, -30), c = addDays(t, -59);
-    const rows = REQUIRED_HABITS.map((h) => ({ id: h.id, name: h.id === "required-meditate" ? habitName(h) : h.name, now: rateFor(h.id, a, t), before: rateFor(h.id, c, b) }));
+    const rows = REQUIRED_HABITS.map((h) => ({ id: h.id, name: GOALS[h.id]?.styles ? habitName(h) : h.name, now: rateFor(h.id, a, t), before: rateFor(h.id, c, b) }));
     const valid = rows.filter((r) => r.now !== null);
     const overall = valid.length ? Math.round(valid.reduce((n, r) => n + r.now, 0) / valid.length) : null;
     const mins = (id) => Object.keys(state.log).filter((d) => isDone(d, id)).reduce((n, d) => n + (Number(state.amounts[d]?.[id]) || goalOf(id).value || 0), 0);
@@ -748,7 +748,7 @@
     $("progress-overall").textContent = P.overall === null ? "Check in today to start tracking." : `${P.overall}% of your non-negotiables done in the last 30 days.`;
     const tot = $("progress-totals"); tot.replaceChildren();
     const fmtMin = (m) => (m >= 120 ? `${Math.round(m / 6) / 10} hr` : `${m} min`);
-    [[fmtMin(P.totals.read), "reading"], [fmtMin(P.totals.meditate), "meditating"], [fmtMin(P.totals.stretch), "stretching"],
+    [[fmtMin(P.totals.read), "reading & listening"], [fmtMin(P.totals.meditate), "meditating"], [fmtMin(P.totals.stretch), "stretching"],
      [fmtMin(P.totals.active), "active"], [String(P.totals.early), "early mornings"]].forEach(([v, l]) => {
       const st = make("div", "stat"); st.append(make("b", "", v), make("span", "", l)); tot.append(st);
     });
@@ -1614,7 +1614,7 @@
   $("auto-freeze").addEventListener("change", (e) => { state.settings.autoFreeze = e.target.checked; save(); });
 
   $("open-settings").addEventListener("click", () => {
-    $("reminders-on").checked = state.settings.reminders; $("reminder-time").value = state.settings.reminderTime; $("sound-on").checked = state.settings.sound;
+    $("reminders-on").checked = state.settings.reminders; $("reminder-time").value = state.settings.reminderTime; $("sound-on").checked = state.settings.sound; $("compact-on").checked = !!state.settings.compact;
     renderNotifyStatus(); $("settings").hidden = false;
     if (LN) void nativePermission().then(renderNotifyStatus); $("close-settings").focus();
   });
@@ -1623,6 +1623,10 @@
   $("reminders-on").addEventListener("change", (e) => { state.settings.reminders = e.target.checked; save(); renderReminder(); scheduleNative(); });
   $("reminder-time").addEventListener("change", (e) => { state.settings.reminderTime = e.target.value || "19:00"; save(); renderReminder(); scheduleNative(); });
   $("sound-on").addEventListener("change", (e) => { state.settings.sound = e.target.checked; save(); });
+  // Compact view: smaller Viking, tighter cards, two habits per row, so more fits on a phone screen.
+  const applyCompact = () => document.body.classList.toggle("compact", !!state.settings.compact);
+  $("compact-on").addEventListener("change", (e) => { state.settings.compact = e.target.checked; save(); applyCompact(); });
+  applyCompact();
   $("enable-notifications").addEventListener("click", async () => {
     if (LN) { await askNativePermission(); $("reminders-on").checked = state.settings.reminders; renderNotifyStatus(); return; }
     try { const p = await Notification.requestPermission(); if (p === "granted") { state.settings.reminders = true; $("reminders-on").checked = true; save(); } }
