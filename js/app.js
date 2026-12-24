@@ -160,6 +160,9 @@
     const base = freshState();
     s.log ||= {}; s.freezes ||= base.freezes; s.freezes.planned ||= []; s.freezes.auto ||= [];
     s.claims ||= {}; s.seenBadges ||= []; s.notified ||= {}; s.goals ||= {}; s.activity ||= {}; s.checkins ||= {}; s.amounts ||= {}; s.interest ||= {}; s.body ||= { unit: "lb", goal: "lose", target: null, entries: [], seenWins: [] };
+    // Required days of the week. Days before the first plan stay "every day", so old streaks keep their meaning.
+    s.weekPlan ||= [];
+    if (!s.weekPlan.length) s.weekPlan.push({ from: today(), days: [1, 2, 3, 4, 5] });
     s.settings = { ...base.settings, ...(s.settings || {}) };
 
     // required habits always exist
@@ -198,6 +201,48 @@
   const isDone = (d, id) => (state.log[d] || []).includes(id);
   const isPerfect = (d) => REQUIRED_IDS.every((id) => isDone(d, id));
   const isFrozen = (d) => state.freezes.planned.includes(d) || state.freezes.auto.includes(d);
+  // ---- my week: required days (Mon-Fri by default). Set once, repeats every week until changed in Settings.
+  const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0], MIN_REQUIRED_DAYS = 3;
+  const weekdayOf = (d) => parseKey(d).getDay();
+  function requiredDaysOn(d) {
+    let days = [0, 1, 2, 3, 4, 5, 6];
+    for (const p of [...state.weekPlan].sort((a, b) => (a.from < b.from ? -1 : 1))) if (p.from <= d) days = p.days;
+    return days;
+  }
+  const currentWeek = () => requiredDaysOn(addDays(today(), 1));
+  // A rest day is optional: skipping it never breaks a streak; finishing all 8 still counts.
+  const isRest = (d) => !requiredDaysOn(d).includes(weekdayOf(d));
+  const isExcused = (d) => isFrozen(d) || isRest(d);
+  // New accounts set their week on day one; after that, changes start tomorrow.
+  function setWeek(days) {
+    const t = today(), from = t === state.startDate ? t : addDays(t, 1);
+    state.weekPlan = state.weekPlan.filter((p) => p.from < from);
+    state.weekPlan.push({ from, days: [...days].sort() });
+    save(); refresh(); scheduleNative();
+    return from;
+  }
+  function weekChips(selected, onChange) {
+    const row = make("div", "seg week-days"), picked = new Set(selected);
+    for (const n of WEEK_ORDER) {
+      const b = make("button", `opt${picked.has(n) ? " on" : ""}`, DAY_NAMES[n].slice(0, 3)); b.type = "button";
+      b.setAttribute("aria-pressed", String(picked.has(n)));
+      b.addEventListener("click", () => {
+        if (picked.has(n) && picked.size <= MIN_REQUIRED_DAYS) { showNotice(`Keep at least ${MIN_REQUIRED_DAYS} required days a week.`); return; }
+        picked.has(n) ? picked.delete(n) : picked.add(n);
+        b.classList.toggle("on", picked.has(n)); b.setAttribute("aria-pressed", String(picked.has(n)));
+        onChange([...picked]);
+      });
+      row.append(b);
+    }
+    return row;
+  }
+  const weekText = (days) => {
+    const set = new Set(days);
+    if (set.size === 7) return "Every day";
+    if (set.size === 5 && [1, 2, 3, 4, 5].every((n) => set.has(n))) return "Monday to Friday";
+    return WEEK_ORDER.filter((n) => set.has(n)).map((n) => DAY_NAMES[n].slice(0, 3)).join(", ");
+  };
   // ---- goals
   const goalOf = (id) => {
     const def = GOALS[id]; if (!def) return null;
@@ -244,8 +289,8 @@
       if (isPerfect(d)) {
         s++;
         p += PTS_PERFECT + Math.min(PTS_STREAK_MAX, PTS_STREAK_STEP * (s - 1));
-      } else if (isFrozen(d) || d === t) {
-        // frozen keeps the streak; today is still in progress
+      } else if (isExcused(d) || d === t) {
+        // frozen and rest days keep the streak; today is still in progress
       } else s = 0;
       if (s > best) {
         for (const b of BADGES) if (b.days > best && b.days <= s) { badgeDates[b.days] = d; p += PTS_BADGE; }
@@ -265,7 +310,7 @@
     if (!state.settings.autoFreeze) return null;
     const t = today(), gap = [];
     let d = addDays(t, -1);
-    while (d >= state.startDate && !isPerfect(d) && !isFrozen(d) && gap.length < 400) { gap.push(d); d = addDays(d, -1); }
+    while (d >= state.startDate && !isPerfect(d) && !isFrozen(d) && gap.length < 400) { if (!isRest(d)) gap.push(d); d = addDays(d, -1); }
     if (!gap.length || d < state.startDate) return null;
     const anchor = compute().streakAt[d] || 0;
     if (anchor < 1) return null;
@@ -281,7 +326,7 @@
     let d = isDone(today(), id) ? today() : addDays(today(), -1), n = 0;
     for (let g = 0; g < 4000 && d >= state.startDate; g++, d = addDays(d, -1)) {
       if (isDone(d, id)) n++;
-      else if (isFrozen(d)) continue;
+      else if (isExcused(d)) continue;
       else break;
     }
     return n;
@@ -333,7 +378,7 @@
       acts.append(b);
     });
     $("modal").hidden = false;
-    acts.firstElementChild?.focus();
+    acts.firstElementChild?.focus({ preventScroll: true }); $("modal").querySelector(".modal-card").scrollTop = 0;
     onOpen?.(modalViking);
   }
   function closeModal() { $("modal").hidden = true; modalViking = null; }
@@ -378,9 +423,12 @@
     $("ring-fill").setAttribute("stroke-dashoffset", String(263.9 * (1 - frac)));
     $("ring-text").textContent = `${done}/${total}`;
     $("nn-bar").style.width = `${frac * 100}%`;
-    const frozen = isFrozen(t), perfect = done === total;
-    $("today-title").textContent = perfect ? "Oath kept!" : frozen ? "Frozen day" : `${total - done} to go`;
-    $("nn-sub").textContent = perfect ? "All done. Your streak is safe today." : frozen ? "Today is frozen, so your streak is safe. Doing them still earns points." : "Complete all of them to keep your streak alive.";
+    const frozen = isFrozen(t), perfect = done === total, rest = !frozen && isRest(t);
+    $("today-title").textContent = perfect ? "Oath kept!" : frozen ? "Frozen day" : rest ? "Bonus day" : `${total - done} to go`;
+    $("nn-sub").textContent = perfect ? "All done. Your streak is safe today."
+      : frozen ? "Today is frozen, so your streak is safe. Doing them still earns points."
+      : rest ? `${DAY_NAMES[weekdayOf(t)]} is optional. Your streak is safe. Finish all of them to grow it anyway.`
+      : "Complete all of them to keep your streak alive.";
     $("today-points").querySelector("span").textContent = `${G.todayPoints} pts today`;
     const useToday = $("use-freeze-today");
     useToday.hidden = perfect;
@@ -465,10 +513,10 @@
     const now = new Date(), end = new Date(now); end.setHours(24, 0, 0, 0);
     const mins = Math.max(0, Math.round((end - now) / 60000));
     const pill = $("time-left");
-    const perfect = isPerfect(today()), frozen = isFrozen(today());
-    pill.querySelector("span").textContent = perfect ? "Done for today" : frozen ? "Streak frozen" : `${Math.floor(mins / 60)}h ${mins % 60}m left`;
+    const perfect = isPerfect(today()), frozen = isFrozen(today()), rest = isRest(today());
+    pill.querySelector("span").textContent = perfect ? "Done for today" : frozen ? "Streak frozen" : rest ? "Optional today" : `${Math.floor(mins / 60)}h ${mins % 60}m left`;
     pill.classList.toggle("good", perfect);
-    pill.classList.toggle("warn", !perfect && !frozen && mins < 240);
+    pill.classList.toggle("warn", !perfect && !frozen && !rest && mins < 240);
   }
 
   function renderSaga() {
@@ -479,7 +527,14 @@
     const path = $("saga-path"); path.replaceChildren();
     const t = today();
     const next = BADGES.find((b) => b.days > G.streak);
-    const chestOffset = next ? next.days - G.streak - (isPerfect(t) ? 0 : 1) : null;
+    // Days ahead that can grow the streak (rest and frozen days don't need to).
+    let chestOffset = null;
+    if (next) {
+      let need = next.days - G.streak - (isPerfect(t) ? 1 : 0), k = isPerfect(t) ? 0 : -1;
+      while (need > 0 && k < 800) { k++; if (k === 0 || !isExcused(addDays(t, k))) need--; }
+      chestOffset = need > 0 ? null : Math.max(0, k);
+      if (isPerfect(t) && next.days - G.streak <= 0) chestOffset = 0;
+    }
     const offsets = [0, 46, 70, 46, 0, -46, -70, -46];
     let i = 0;
     for (let k = -6; k <= 7; k++, i++) {
@@ -490,9 +545,11 @@
       else if (k < 0) {
         if (isPerfect(d)) { cls = "done"; inner = useIcon("i-check", ""); }
         else if (isFrozen(d)) { cls = "frozen"; inner = useIcon("i-snow", ""); }
+        else if (isRest(d)) { cls = "rest"; inner = "–"; }
         else { cls = "missed"; inner = "✕"; }
       } else {
         if (isFrozen(d)) { cls = "frozen"; inner = useIcon("i-snow", ""); }
+        else if (isRest(d)) { cls = "future rest"; inner = "–"; }
         if (chestOffset !== null && k === chestOffset) { cls = "chest"; inner = useIcon("i-chest", ""); label = `${next.name}`; }
       }
       const node = make("div", `saga-node ${cls}`);
@@ -647,6 +704,15 @@
 
   function openGoals() {
     const picks = {}, rows = [];
+    let weekPick = currentWeek();
+    {
+      const box = make("div", "goal-row");
+      box.append(make("h3", "", "Required days"),
+        make("p", "small-note", "Your non-negotiables are required on these days every week. Other days are optional bonus days: skipping them never breaks your streak."),
+        weekChips(weekPick, (d) => (weekPick = d)));
+      if (today() !== state.startDate) box.append(make("p", "small-note", "Changes start tomorrow."));
+      rows.push(box);
+    }
     for (const id of Object.keys(GOALS)) {
       const def = GOALS[id]; if (!def.levels && !def.styles) continue;
       const g = goalOf(id), lock = goalLock(id), req = REQUIRED_HABITS.find((h) => h.id === id);
@@ -689,6 +755,7 @@
           const levelChanged = p.level !== g.level || !cur.setOn;
           state.goals[id] = { ...cur, level: p.level, style: p.style, setOn: levelChanged && !goalLock(id).locked ? t : cur.setOn };
         }
+        if (weekText(weekPick) !== weekText(currentWeek())) setWeek(weekPick);
         state.goalsChosen = true; save(); refresh();
         say("Goals set. A Viking keeps his word. Let's go!"); viking?.cheer?.();
       } }, { label: "Cancel", cls: "btn ghost" }]
@@ -711,6 +778,7 @@
     for (let d = from; d <= to; d = addDays(d, 1)) {
       if (d < state.startDate || isFrozen(d)) continue;
       const did = isDone(d, id);
+      if (isRest(d) && !did) continue; // optional day
       if (d === t && !did) continue; // today isn't over yet
       days++; if (did) done++;
     }
@@ -1003,7 +1071,8 @@
     if (b < a) { showNotice("The last day must be on or after the first day."); return; }
     if (a < t) { showNotice("Planned freezes must start today or later."); return; }
     const days = [];
-    for (let d = a; d <= b && days.length < 400; d = addDays(d, 1)) if (!isFrozen(d)) days.push(d);
+    for (let d = a; d <= b && days.length < 400; d = addDays(d, 1)) if (!isFrozen(d) && !isRest(d)) days.push(d);
+    if (!days.length) { showNotice("Those days are already optional or frozen, so no freeze is needed."); return; }
     const byYear = {};
     days.forEach((d) => (byYear[yearOf(d)] = (byYear[yearOf(d)] || 0) + 1));
     const over = Object.entries(byYear).find(([y, n]) => n > freezesLeft(Number(y)));
@@ -1064,7 +1133,7 @@
   function renderReminder() {
     const t = today(), left = REQUIRED_IDS.filter((id) => !isDone(t, id)).length;
     const late = reminderDue(), behind = state.settings.reminders ? behindNow() : null;
-    const show = left > 0 && !isFrozen(t) && (late || Boolean(behind));
+    const show = left > 0 && !isExcused(t) && (late || Boolean(behind));
     $("reminder-banner").hidden = !show;
     if (!show) return;
     const rest = timeLeftAt(new Date());
@@ -1077,7 +1146,7 @@
     renderTimeLeft(); renderReminder();
     const t = today(), left = REQUIRED_IDS.filter((id) => !isDone(t, id)).length;
     if (!$("reminder-banner").hidden && !worriedShown && viking) { worriedShown = true; viking.worried(); say("Hurry! The day's slipping away and your oath isn't done."); }
-    if (!left || isFrozen(t) || !state.settings.reminders || LN) return;
+    if (!left || isExcused(t) || !state.settings.reminders || LN) return;
     const now = new Date(), due = nudgesFor(t, left).filter((n) => n.at <= now).pop();
     if (!due) return;
     const key = `${t}|${due.key}`;
@@ -1117,9 +1186,15 @@
       const t = today(), now = new Date(), list = [];
       for (let i = 0; i < 7; i++) {
         const d = addDays(t, i);
-        if (isPerfect(d) || isFrozen(d)) continue;
         const [Y, M, D] = d.split("-").map(Number);
         const id = (Y * 10000 + M * 100 + D) * 10;
+        if (isPerfect(d) || isFrozen(d)) continue;
+        if (isRest(d)) {
+          // Optional day: just the morning quote, no nudges.
+          const am = new Date(Y, M - 1, D, 8, 0);
+          if (am > now) list.push({ id: id + 3, title: "Bonus day", body: `${quoteFor(d)} Today is optional. Finish all 8 to grow your streak anyway.`, schedule: { at: am, allowWhileIdle: true } });
+          continue;
+        }
         const left = i === 0 ? REQUIRED_IDS.filter((x) => !isDone(t, x)).length : REQUIRED_IDS.length;
         const morning = new Date(Y, M - 1, D, 8, 0);
         if (morning > now) list.push({ id: id + 3, title: "Today's Viking wisdom", body: quoteFor(d), schedule: { at: morning, allowWhileIdle: true } });
@@ -1261,6 +1336,7 @@
         }
         for (const d of have) if (!mine.has(d) && d > addDays(t, 1)) await supabaseClient.from("freeze_days").delete().eq("day", d);
       }
+      await syncWeek(t);
       verified = true;
     } catch (e) {
       console.warn("Will sync check-ins later:", e.message || e);
@@ -1270,6 +1346,26 @@
     void sendCheckins();
     await loadMyStats();
     if (hasJoined) await loadLeaderboard().catch((e) => console.warn(e));
+  }
+  // Required days go to the server too, so verified streaks follow the same rules.
+  async function syncWeek(t) {
+    try {
+      const wp = await supabaseClient.from("nn_week_plan").select("from_day, days");
+      if (!wp.error) {
+        const have = new Map(wp.data.map((r) => [r.from_day, [...r.days].sort().join(",")]));
+        // The server's first plan starts today (it can't rewrite the past); later ones start tomorrow or after.
+        const plans = state.weekPlan.filter((p) => p.from > t);
+        if (!have.size) plans.unshift({ from: t, days: requiredDaysOn(t) });
+        for (const p of plans) {
+          const key = [...p.days].sort().join(",");
+          if (have.get(p.from) === key) continue;
+          const r = await supabaseClient.from("nn_week_plan").upsert({ from_day: p.from, days: p.days }, { onConflict: "user_id,from_day" });
+          if (r.error) console.warn("Week not saved", p.from, r.error.message); else have.set(p.from, key);
+        }
+        const mine = new Set(state.weekPlan.map((p) => p.from));
+        for (const d of have.keys()) if (!mine.has(d) && d > t) await supabaseClient.from("nn_week_plan").delete().eq("from_day", d);
+      }
+    } catch (e) { console.warn("Week sync later:", e.message || e); }
   }
   async function loadMyStats() {
     if (!supabaseClient || !currentUser) return;
@@ -1615,9 +1711,18 @@
 
   $("open-settings").addEventListener("click", () => {
     $("reminders-on").checked = state.settings.reminders; $("reminder-time").value = state.settings.reminderTime; $("sound-on").checked = state.settings.sound; $("compact-on").checked = !!state.settings.compact;
-    renderNotifyStatus(); $("settings").hidden = false;
+    renderNotifyStatus(); renderWeekSettings(); $("settings").hidden = false;
     if (LN) void nativePermission().then(renderNotifyStatus); $("close-settings").focus();
   });
+  function renderWeekSettings() {
+    const t = today(), tomorrow = addDays(t, 1);
+    const pending = requiredDaysOn(tomorrow), now = requiredDaysOn(t);
+    $("week-days").replaceChildren(weekChips(pending, (d) => {
+      const from = setWeek(d);
+      $("week-note").textContent = from === t ? `Required: ${weekText(d)}.` : `Saved. Starting tomorrow: ${weekText(d)}.`;
+    }));
+    $("week-note").textContent = weekText(pending) === weekText(now) ? `Required: ${weekText(now)}. Changes start tomorrow.` : `Today: ${weekText(now)}. Starting tomorrow: ${weekText(pending)}.`;
+  }
   $("close-settings").addEventListener("click", () => ($("settings").hidden = true));
   $("settings").addEventListener("click", (e) => { if (e.target.id === "settings") $("settings").hidden = true; });
   $("reminders-on").addEventListener("change", (e) => { state.settings.reminders = e.target.checked; save(); renderReminder(); scheduleNative(); });
@@ -1638,13 +1743,17 @@
   const frozeNow = autoFreeze();
   route();
   refresh();
+  // Brand new: ask for the week and goals right away. After that they stick until changed.
+  if (!state.goalsChosen && !Object.keys(state.log).length) setTimeout(openGoals, 600);
   initChat();
   void initAccount();
 
   // greeting / mood on open
   {
-    const t = today(), y = addDays(t, -1);
-    const slipped = !isPerfect(y) && !isFrozen(y) && (compute().streakAt[addDays(t, -2)] || 0) > 0 && G.streak === 0;
+    const t = today();
+    let y = addDays(t, -1);
+    for (let g = 0; g < 14 && y > state.startDate && isRest(y) && !isPerfect(y); g++) y = addDays(y, -1);
+    const slipped = !isPerfect(y) && !isExcused(y) && (compute().streakAt[addDays(y, -1)] || 0) > 0 && G.streak === 0;
     if (frozeNow) {
       say(`I used ${plural(frozeNow.days, "freeze day")} to protect your ${frozeNow.streak}-day streak. Back at it!`);
       celebrateLater(() => openModal({ title: "Streak saved!", art: svgIcon('<circle cx="16" cy="16" r="13" fill="#eaf7ff" stroke="#5cc8ff" stroke-width="2"/><use href="#i-snow" x="6" y="6" width="20" height="20"/>'), body: [`You missed ${plural(frozeNow.days, "day")}, so your Viking used ${plural(frozeNow.days, "freeze day")}.`, `Your ${frozeNow.streak}-day streak is safe. ${freezesLeft()} freezes left this year.`] }));

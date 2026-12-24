@@ -495,3 +495,10 @@ details.more summary { cursor: pointer; font-weight: 900; color: var(--ink-2); }
 .compact .hero-inner { padding-top: 4px; }
 .compact .viking-stage { width: 80px; }
 .compact .bar { height: 10px; }
+
+/* ---------- my week ---------- */
+.week-settings { display: grid; gap: 6px; padding: 12px 0; border-top: 2px solid #f1f4f8; }
+.week-settings > b { font-weight: 900; }
+.week-days { margin: 4px 0 0; gap: 5px; flex-wrap: nowrap; }
+.week-days .opt { flex: 1 1 0; min-width: 0; padding: 0 2px; font-size: 13px; }
+.saga-node.rest .saga-dot { background: #e9edf2; color: #8b97a8; box-shadow: 0 6px 0 #d3dae3; font-weight: 900; }
