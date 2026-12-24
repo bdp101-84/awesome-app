@@ -502,3 +502,17 @@ details.more summary { cursor: pointer; font-weight: 900; color: var(--ink-2); }
 .week-days { margin: 4px 0 0; gap: 5px; flex-wrap: nowrap; }
 .week-days .opt { flex: 1 1 0; min-width: 0; padding: 0 2px; font-size: 13px; }
 .saga-node.rest .saga-dot { background: #e9edf2; color: #8b97a8; box-shadow: 0 6px 0 #d3dae3; font-weight: 900; }
+
+/* ---------- daily reflection ---------- */
+.reflect-opts { display: grid; gap: 10px; margin: 6px 0 4px; }
+.reflect-opt { display: flex; align-items: center; gap: 10px; text-align: left; justify-content: flex-start; min-height: 64px; padding: 10px 14px; line-height: 1.25; white-space: normal; }
+.reflect-emoji { font-size: 24px; flex: none; }
+.reflect-note { width: 100%; resize: vertical; min-height: 96px; }
+.note-reminder { background: #eef6ff; border-color: #bfdcff; }
+.note-reminder span { font-style: italic; }
+.comeback-clip { min-height: 64px; display: grid; place-items: center; }
+.comeback-line { font-size: 22px; font-weight: 900; text-align: center; color: var(--ink); opacity: 0; margin: 0; }
+.comeback-line.show { animation: line-in 1.6s ease both; }
+@keyframes line-in { 0% { opacity: 0; transform: translateY(10px) scale(.96) } 18% { opacity: 1; transform: none } 85% { opacity: 1 } 100% { opacity: .9 } }
+.comeback-quote { text-align: center; }
+.comeback-video { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 14px; margin-top: 8px; background: #000; }

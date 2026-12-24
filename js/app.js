@@ -42,6 +42,14 @@
   // Paste your Google Calendar booking page link here to show a "Book a time" button on the consult.
   const BOOKING_URL = "https://calendar.app.google/ANhc6qb4HxKruuaz9";
   const PRICE_ANSWERS = ["Yes, sign me up", "Maybe", "Too much for me"];
+  // Daily reflection: 3 ways the day went. Paste a YouTube link here to also show your own perseverance video on bad days.
+  const MOTIVATION_VIDEO_URL = "";
+  const REFLECT_OPTIONS = [
+    { mood: "awesome", label: "My day was exactly what I needed. I'm awesome.", short: "Awesome day", emoji: "🔥", cls: "btn gold" },
+    { mood: "improve", label: "My day was great, but there are things I can improve.", short: "Great day, notes to improve", emoji: "💪", cls: "btn blue" },
+    { mood: "reset", label: "I had a bad day, but I'm still awesome. Tomorrow I start new.", short: "Fresh start tomorrow", emoji: "🛡️", cls: "btn" }
+  ];
+  const COMEBACK_LINES = ["Every Viking falls.", "Legends are the ones who get back up.", "Today doesn't define you.", "Tomorrow, you rise again. Skål!"];
   const ADDONS = [
     { id: "coach-weekly", name: "Weekly coach check-ins", price: 5, desc: "Every week a coach reviews your progress, cheers your wins and keeps you accountable.", icon: "pen" },
     { id: "consult-monthly", name: "Monthly 1-on-1 consult", price: 100, desc: "A 45-minute video call each month to set goals and fix what's stuck. Pick a time that works for you.", icon: "heart", booking: true },
@@ -161,7 +169,7 @@
     s.log ||= {}; s.freezes ||= base.freezes; s.freezes.planned ||= []; s.freezes.auto ||= [];
     s.claims ||= {}; s.seenBadges ||= []; s.notified ||= {}; s.goals ||= {}; s.activity ||= {}; s.checkins ||= {}; s.amounts ||= {}; s.interest ||= {}; s.body ||= { unit: "lb", goal: "lose", target: null, entries: [], seenWins: [] };
     // Required days of the week. Days before the first plan stay "every day", so old streaks keep their meaning.
-    s.weekPlan ||= [];
+    s.weekPlan ||= []; s.reflections ||= {};
     if (!s.weekPlan.length) s.weekPlan.push({ from: today(), days: [1, 2, 3, 4, 5] });
     s.settings = { ...base.settings, ...(s.settings || {}) };
 
@@ -434,6 +442,10 @@
     useToday.hidden = perfect;
     useToday.innerHTML = frozen ? `${useIcon("i-snow")}Unfreeze today` : `${useIcon("i-snow")}Sick day`;
 
+    const note = lastNote(t), nb = $("note-reminder");
+    nb.hidden = !note || state.noteSeen === t;
+    if (note) $("note-reminder-text").textContent = `"${note.note}"`;
+
     const list = $("nn-list"); list.replaceChildren();
     for (const req of REQUIRED_HABITS) {
       const habit = state.habits.find((h) => h.id === req.id);
@@ -445,7 +457,7 @@
       const icon = make("span", "q-icon"); icon.innerHTML = svgIcon(QUEST_ICONS[req.icon]);
       const text = make("span");
       text.append(make("span", "q-name", GOALS[req.id]?.styles ? habitName(req) : habit?.name || req.name));
-      const hs = habitStreak(req.id), gt = goalText(req.id);
+      const hs = habitStreak(req.id), gt = req.id === "required-reflect" && state.reflections[t] ? REFLECT_OPTIONS.find((o) => o.mood === state.reflections[t].mood)?.short : goalText(req.id);
       text.append(make("span", "q-sub", [gt, hs ? `🔥 ${plural(hs, "day")}` : (gt ? "" : "+10 pts")].filter(Boolean).join(" · ")));
       const check = make("span", "q-check"); check.innerHTML = useIcon("i-check", "");
       b.append(icon, text, check);
@@ -634,6 +646,8 @@
   // ---------------------------------------------------------------- goals: tap, timers, activity, editor
   function questTap(id, el) {
     const t = today(), def = GOALS[id];
+    if (id === "required-reflect" && !isDone(t, id)) return openReflect(el);
+    if (id === "required-reflect") delete state.reflections[t];
     if (isDone(t, id) || !def) return toggleHabit(id, el);
     if (def.kind === "wake") {
       if (wakeWindowClosed()) {
@@ -644,6 +658,94 @@
     }
     if (def.kind === "timer") return openTimer(id, el);
     if (def.kind === "activity") return openActivity(id, el);
+  }
+
+  // ---- daily reflection
+  function lastNote(before) {
+    for (let d = addDays(before, -1), g = 0; g < 7; g++, d = addDays(d, -1)) {
+      const r = state.reflections[d];
+      if (r?.note) return { day: d, note: r.note };
+    }
+    return null;
+  }
+  function saveReflection(mood, note, el) {
+    const t = today();
+    state.reflections[t] = { mood, ...(note ? { note } : {}) };
+    if (!isDone(t, "required-reflect")) toggleHabit("required-reflect", document.querySelector('.quest[data-id="required-reflect"]') || el);
+    else { save(); refresh(); }
+    scheduleNative();
+  }
+  function openReflect(el) {
+    const prev = lastNote(today());
+    const intro = make("p", "", "How did today go? Be honest. Every answer counts as your reflection.");
+    const picks = make("div", "reflect-opts");
+    for (const o of REFLECT_OPTIONS) {
+      const b = make("button", `${o.cls} reflect-opt`); b.type = "button";
+      b.append(make("span", "reflect-emoji", o.emoji), make("span", "", o.label));
+      b.addEventListener("click", () => {
+        closeModal();
+        if (o.mood === "awesome") { saveReflection("awesome", "", el); say("That's what a Viking looks like. Proud of you!"); viking?.celebrate?.(); }
+        else if (o.mood === "improve") openImproveNote(el);
+        else openComeback(el);
+      });
+      picks.append(b);
+    }
+    const body = [intro, picks];
+    if (prev) body.push(make("p", "small-note", `Your last note (${fmtDay(prev.day, { weekday: "short" })}): "${prev.note}"`));
+    openModal({ title: "Reflect on today", body, actions: [{ label: "Not yet", cls: "btn ghost" }] });
+  }
+  function openImproveNote(el) {
+    const ta = make("textarea", "field reflect-note"); ta.rows = 4; ta.maxLength = 300;
+    ta.placeholder = "e.g. Put my phone away by 9 PM. Prep tomorrow's water bottle tonight.";
+    ta.value = state.reflections[today()]?.note || "";
+    openModal({
+      title: "What will you do better?",
+      body: [make("p", "", "Great day! Write a note to your future self. We'll remind you tomorrow morning."), ta],
+      actions: [{ label: "Save my note", cls: "btn blue", run: () => {
+        const note = ta.value.trim().slice(0, 300);
+        saveReflection("improve", note, el);
+        say(note ? "Noted. I'll remind you tomorrow. Keep sharpening that axe!" : "Great day, warrior!");
+        viking?.cheer?.();
+      } }, { label: "Back", cls: "btn ghost", run: () => openReflect(el) }]
+    });
+    setTimeout(() => ta.focus(), 50);
+  }
+  function youtubeEmbed(url) {
+    const m = String(url).match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/);
+    return m ? `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0&playsinline=1` : "";
+  }
+  // Bad day: a short Viking comeback clip (original animation), plus your own video if you add one above.
+  function openComeback(el) {
+    saveReflection("reset", "", el);
+    const clip = make("div", "comeback-clip");
+    const line = make("p", "comeback-line"); clip.append(line);
+    const quote = make("p", "small-note comeback-quote", `"${quoteFor(addDays(today(), 1))}"`);
+    const body = [clip, quote];
+    const embed = youtubeEmbed(MOTIVATION_VIDEO_URL);
+    if (embed) {
+      const f = document.createElement("iframe");
+      f.className = "comeback-video"; f.src = embed; f.title = "Perseverance video";
+      f.allow = "encrypted-media; picture-in-picture"; f.allowFullscreen = true;
+      body.push(f);
+    }
+    let timers = [];
+    const play = (v) => {
+      timers.forEach(clearTimeout); timers = [];
+      const steps = [() => v?.sadness?.(), () => v?.worried?.(), () => v?.cheer?.(), () => v?.celebrate?.()];
+      COMEBACK_LINES.forEach((text, i) => timers.push(setTimeout(() => {
+        if ($("modal").hidden || !line.isConnected) return;
+        line.classList.remove("show"); void line.offsetWidth;
+        line.textContent = text; line.classList.add("show");
+        steps[i]?.();
+      }, i * 1700)));
+    };
+    openModal({
+      title: "Still awesome.", body, viking: true,
+      actions: [{ label: "I'll rise tomorrow", cls: "btn", run: () => { say("Rest up. Tomorrow we ride again!"); viking?.wave?.(); } },
+        { label: "Watch again", cls: "btn ghost", run: () => openComebackReplay() }],
+      onOpen: (v) => play(v)
+    });
+    function openComebackReplay() { openComeback(el); }
   }
 
   let activeTimer = null;
@@ -1197,7 +1299,8 @@
         }
         const left = i === 0 ? REQUIRED_IDS.filter((x) => !isDone(t, x)).length : REQUIRED_IDS.length;
         const morning = new Date(Y, M - 1, D, 8, 0);
-        if (morning > now) list.push({ id: id + 3, title: "Today's Viking wisdom", body: quoteFor(d), schedule: { at: morning, allowWhileIdle: true } });
+        const remind = state.reflections[addDays(d, -1)]?.note;
+        if (morning > now) list.push({ id: id + 3, title: remind ? "Your note from yesterday" : "Today's Viking wisdom", body: remind || quoteFor(d), schedule: { at: morning, allowWhileIdle: true } });
         for (const n of nudgesFor(d, left)) if (n.at > now) list.push({ id: id + n.off, title: n.title, body: n.body, schedule: { at: n.at, allowWhileIdle: true } });
         const next = new Date(Y, M - 1, D + 1, 7, 30);
         if (next > now) list.push({ id: id + 7, title: "You missed a day", body: missedText(i === 0), schedule: { at: next, allowWhileIdle: true } });
@@ -1704,6 +1807,7 @@
   $("use-freeze-today").addEventListener("click", toggleFreezeToday);
   $("open-goals").addEventListener("click", openGoals);
   $("goal-setup-btn").addEventListener("click", openGoals);
+  $("note-reminder-btn").addEventListener("click", () => { state.noteSeen = today(); save(); refresh(); });
   $("checkin-due-btn").addEventListener("click", () => { const c = dueCheckin(); if (c) openCheckin(c); });
   $("freeze-form").addEventListener("submit", planFreeze);
   $("freeze-start").addEventListener("change", () => { $("freeze-end").min = $("freeze-start").value; if (!$("freeze-end").value || $("freeze-end").value < $("freeze-start").value) $("freeze-end").value = $("freeze-start").value; });
