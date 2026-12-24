@@ -241,7 +241,7 @@
         <p class="sub">Log every lift and cardio session, get PR alerts, and watch your strength climb on progress charts.</p>
         <ul class="paywall-list">
           <li>Log movements, sets, reps and weight</li>
-          <li>Cardio progression tracking<small>A flow chart of the runs and races you complete, plus results from your in-app training program</small></li>
+          <li>Cardio progression tracking<small>A flow chart of the runs and races you complete, plus your program workouts</small></li>
           <li>Weekly accountability check-ins</li>
           <li>Automatic PR and progression alerts</li>
           <li>Progress charts for every lift and machine</li>
@@ -272,6 +272,7 @@
             <button class="btn ghost small" id="lift-add-set" type="button">+ Add set</button>
             <label class="lbl" for="lift-date">Date</label>
             <input class="field" type="date" id="lift-date">
+            <label class="check-line"><input type="checkbox" id="lift-prog"> Part of my program</label>
             <button class="btn moss block" style="margin-top:12px">Save lift</button>
           </form>
           <form id="cardio-form" hidden>
@@ -287,8 +288,33 @@
             <input class="field" type="number" id="cardio-cal" min="0" inputmode="numeric">
             <label class="lbl" for="cardio-date">Date</label>
             <input class="field" type="date" id="cardio-date">
+            <label class="check-line"><input type="checkbox" id="cardio-race"> This was a race</label>
+            <input class="field" id="cardio-race-name" placeholder="Race name, e.g. Turkey Trot 5K" maxlength="40" hidden>
+            <label class="check-line"><input type="checkbox" id="cardio-prog"> Part of my program</label>
             <button class="btn moss block" style="margin-top:12px">Save cardio</button>
           </form>
+        </section>
+        <section class="panel" id="train-week">
+          <h2>Weekly check-in</h2>
+          <p class="sub" id="train-week-sum" style="margin-top:4px"></p>
+          <p class="note-reminder" id="train-week-focus" hidden></p>
+          <form id="train-week-form">
+            <label class="lbl">How did training go this week?</label>
+            <div class="seg week-rate" id="train-week-rate" role="group" aria-label="Rating 1 to 5"></div>
+            <label class="lbl" for="train-week-win">Biggest win</label>
+            <input class="field" id="train-week-win" maxlength="200" placeholder="e.g. Hit 215 on squat">
+            <label class="lbl" for="train-week-next">Focus for next week</label>
+            <input class="field" id="train-week-next" maxlength="200" placeholder="e.g. 3 runs and 2 lifts">
+            <button class="btn blue block" style="margin-top:12px">Send check-in</button>
+          </form>
+          <p class="sub" id="train-week-done" hidden></p>
+        </section>
+        <section class="panel" id="train-cardio" hidden>
+          <h2>Cardio progression</h2>
+          <div class="stat-row" id="train-cardio-stats" style="margin-top:12px"></div>
+          <h3 class="sub" style="margin-top:12px">Cardio sessions per week</h3>
+          <div id="train-cardio-chart" class="body-chart-box"></div>
+          <div id="train-races-wrap" hidden><h3 style="margin-top:12px">Race results</h3><ul class="train-prog" id="train-races"></ul></div>
         </section>
         <section class="panel" id="train-progress" hidden>
           <h2>PRs and progress</h2>

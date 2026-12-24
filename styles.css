@@ -537,3 +537,9 @@ details.more summary { cursor: pointer; font-weight: 900; color: var(--ink-2); }
 .dist-row { display: grid; grid-template-columns: 1fr 76px; gap: 6px; }
 #cardio-form .date-row { grid-template-columns: minmax(0, 1fr); }
 .paywall-list small { display: block; font-size: 13px; font-weight: 700; color: var(--muted); margin: 2px 0 0 18px; }
+
+.check-line { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-weight: 800; }
+.check-line input { width: 20px; height: 20px; accent-color: var(--moss); }
+#cardio-race-name { margin-top: 8px; }
+.week-rate .opt { flex: 1; }
+.tag { font-size: 11px; font-weight: 900; padding: 1px 6px; border-radius: 8px; background: #eaf3ff; color: var(--fjord-d); margin-left: 6px; }

@@ -53,7 +53,7 @@
   const ADDONS = [
     { id: "coach-weekly", name: "Weekly coach check-ins", price: 5, desc: "Every week a coach reviews your progress, cheers your wins and keeps you accountable.", icon: "pen" },
     { id: "consult-monthly", name: "Monthly 1-on-1 consult", price: 100, desc: "A 45-minute video call each month to set goals and fix what's stuck. Pick a time that works for you.", icon: "heart", booking: true },
-    { id: "programs", name: "Workout programs", price: 100, desc: "Step-by-step plans for home or gym, plus the Train tab: log lifts and cardio, get PR alerts and progress charts.", icon: "run" },
+    { id: "programs", name: "Workout programs", price: 100, desc: "Step-by-step plans for home or gym, plus the Train tab: log lifts, cardio and races, get PR alerts, progress charts and weekly training check-ins.", icon: "run" },
     { id: "meals", name: "Meal plans", price: 100, desc: "Simple weekly meals and grocery lists that fit your goals.", icon: "meal" },
     { id: "bundle", name: "The full Viking bundle", price: 200, desc: "All four: weekly check-ins, a monthly 1-on-1, workout programs and meal plans.", icon: "chest", bundle: true }
   ];
@@ -1381,7 +1381,7 @@
     currentUser = user; hasJoined = Boolean(data);
     currentDisplayName = data?.display_name || user.user_metadata?.display_name?.trim() || "";
     updateAuthUI();
-    void checkTrainAccess();
+    void checkTrainAccess(); void sendTrainWeeks();
     setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
     await loadLeaderboard();
     queueSync(0);
@@ -1952,7 +1952,8 @@
       sets.push({ r: reps, kg: Math.round(fromUnit(wt) * 100) / 100 });
     }
     if (!sets.length) { showNotice("Add at least one set with reps."); return; }
-    const entry = { id: `l${Date.now()}`, d, move, sets };
+    const entry = { id: `l${Date.now()}`, d, move, sets, ...($("lift-prog").checked ? { prog: true } : {}) };
+    $("lift-prog").checked = false;
     T().lifts.push(entry); save();
     const res = liftPRs(entry);
     $("lift-sets").replaceChildren(setRow()); numberSets();
@@ -1969,10 +1970,11 @@
     if (!(m >= 10 && m <= 400000)) { showNotice("Enter the distance."); return; }
     if (!secs || secs > 24 * 3600) { showNotice("Enter the time as minutes:seconds, e.g. 7:45."); return; }
     if (!(cal >= 0 && cal <= 9999)) { showNotice("Check the calories."); return; }
-    const c = { id: `c${Date.now()}`, d, machine, m: Math.round(m), s: secs, ...(cal ? { cal } : {}) };
+    const race = $("cardio-race").checked ? ($("cardio-race-name").value.trim().slice(0, 40) || "Race") : null;
+    const c = { id: `c${Date.now()}`, d, machine, m: Math.round(m), s: secs, ...(cal ? { cal } : {}), ...(race ? { race } : {}), ...($("cardio-prog").checked ? { prog: true } : {}) };
     T().cardio.push(c); save();
     const res = cardioPRs(c);
-    $("cardio-form").reset(); $("cardio-machine").value = machine; $("cardio-date").value = today();
+    $("cardio-form").reset(); $("cardio-race-name").hidden = true; $("cardio-machine").value = machine; $("cardio-date").value = today();
     T().chart = { kind: "cardio", key: machine };
     renderTrain();
     afterWorkout(`${machineOf(machine).name} logged`, res, d === today(), { type: machine === "run" ? "Run" : machine === "row" || machine === "ski" ? "Other" : "Bike", min: Math.max(1, Math.round(secs / 60)) });
@@ -2040,7 +2042,10 @@
       const what = e.kind === "lift"
         ? `${e.move}: ${e.sets.map((s) => (s.kg ? `${s.r}×${toUnit(s.kg).toFixed(1).replace(/\.0$/, "")}` : `${s.r} reps`)).join(", ")}${e.sets.some((s) => s.kg) ? ` ${state.body.unit}` : ""}`
         : `${machineOf(e.machine).name}: ${fmtDist(e.m)} in ${fmtSecs(e.s)}${e.cal ? ` · ${e.cal} cal` : ""}`;
-      li.append(make("span", "th-date", fmtDay(e.d, { weekday: "short", month: "short", day: "numeric" })), make("span", "th-what", what));
+      const dateEl = make("span", "th-date", fmtDay(e.d, { weekday: "short", month: "short", day: "numeric" }));
+      if (e.race) dateEl.append(make("span", "tag", `🏁 ${e.race}`));
+      if (e.prog) dateEl.append(make("span", "tag", "Program"));
+      li.append(dateEl, make("span", "th-what", what));
       const rm = make("button", "link-btn", "Delete"); rm.type = "button";
       rm.addEventListener("click", () => {
         if (e.kind === "lift") S.lifts = S.lifts.filter((x) => x !== e.ref); else S.cardio = S.cardio.filter((x) => x !== e.ref);
@@ -2071,7 +2076,57 @@
     for (const id of ["lift-date", "cardio-date"]) { if (!$(id).value) $(id).value = today(); $(id).max = today(); }
     if (!$("lift-sets").children.length) { $("lift-sets").append(setRow(), setRow(), setRow()); numberSets(); }
     $("lift-sets").querySelectorAll("input[aria-label=Weight]").forEach((i) => (i.placeholder = `Weight (${state.body.unit})`));
-    renderTrainProgress(); renderTrainHistory();
+    renderTrainWeek(); renderTrainCardio(); renderTrainProgress(); renderTrainHistory();
+  }
+
+  // Monday of the week a day is in.
+  const weekOf = (d) => addDays(d, -((weekdayOf(d) + 6) % 7));
+  function weekSummary(ws) {
+    const S = T(), we = addDays(ws, 6), inWk = (x) => x.d >= ws && x.d <= we;
+    const lifts = S.lifts.filter(inWk), cardio = S.cardio.filter(inWk);
+    return { lifts: lifts.length, cardio: cardio.length, km: Math.round(cardio.reduce((a, c) => a + c.m, 0) / 100) / 10,
+      races: cardio.filter((c) => c.race).length, prog: [...lifts, ...cardio].filter((x) => x.prog).length };
+  }
+  function renderTrainWeek() {
+    const S = T(); S.weekly ||= {};
+    const ws = weekOf(today()), sum = weekSummary(ws), done = S.weekly[ws];
+    $("train-week-sum").textContent = `This week: ${plural(sum.lifts, "lift session")}, ${plural(sum.cardio, "cardio session")} (${sum.km} km)` +
+      `${sum.races ? `, ${plural(sum.races, "race")}` : ""}${sum.prog ? `, ${sum.prog} from your program` : ""}.`;
+    const last = S.weekly[addDays(ws, -7)];
+    $("train-week-focus").hidden = !last?.next;
+    if (last?.next) $("train-week-focus").textContent = `Your focus this week: ${last.next}`;
+    $("train-week-form").hidden = Boolean(done); $("train-week-done").hidden = !done;
+    if (done) $("train-week-done").textContent = `Check-in sent for this week ✓ (${done.rate}/5). Next one opens Monday.`;
+    document.querySelectorAll("#train-week-rate .opt").forEach((o) => o.classList.toggle("on", Number(o.dataset.rate) === S.weekRate));
+  }
+  async function sendTrainWeeks() {
+    if (!supabaseClient || !currentUser || sendTrainWeeks.busy) return;
+    sendTrainWeeks.busy = true;
+    try {
+      for (const [ws, w] of Object.entries(T().weekly || {})) {
+        if (w.sent) continue;
+        const { error } = await supabaseClient.from("nn_train_checkins").upsert({ user_id: currentUser.id, week_start: ws, rating: w.rate, win: w.win || null, next_focus: w.next || null, stats: w.stats }, { onConflict: "user_id,week_start" });
+        if (error) { console.warn("Weekly check-in not sent:", error.message); break; }
+        w.sent = true; save();
+      }
+    } finally { sendTrainWeeks.busy = false; }
+  }
+  function renderTrainCardio() {
+    const S = T(), box = $("train-cardio-chart"), stats = $("train-cardio-stats");
+    $("train-cardio").hidden = !S.cardio.length;
+    if (!S.cardio.length) return;
+    stats.replaceChildren(); box.replaceChildren();
+    const stat = (v, l) => { const d = make("div", "stat"); d.append(make("b", "", v), make("span", "", l)); stats.append(d); };
+    stat(String(S.cardio.filter((c) => c.machine === "run").length), "runs");
+    stat(String(S.cardio.filter((c) => c.race).length), "races");
+    stat(String([...S.lifts, ...S.cardio].filter((x) => x.prog).length), "program workouts");
+    const ws = weekOf(today()), pts = [];
+    for (let i = 11; i >= 0; i--) { const w = addDays(ws, -7 * i), we = addDays(w, 6); pts.push({ d: w, v: S.cardio.filter((c) => c.d >= w && c.d <= we).length }); }
+    const first = pts.findIndex((p) => p.v > 0);
+    box.append(lineChart(pts.slice(Math.min(first, pts.length - 2)), { unit: "sessions" }));
+    const races = S.cardio.filter((c) => c.race).sort((a, b) => (a.d < b.d ? 1 : -1));
+    $("train-races-wrap").hidden = !races.length;
+    $("train-races").replaceChildren(...races.map((c) => make("li", "", `🏁 ${c.race} · ${fmtDay(c.d, { month: "short", day: "numeric", year: "numeric" })}: ${fmtDist(c.m)} in ${fmtSecs(c.s)} (${fmtSecs((c.s / c.m) * machineOf(c.machine).per)} per ${fmtDist(machineOf(c.machine).per)})`)));
   }
   function initTrain() {
     $("lift-moves").replaceChildren(...MOVEMENTS.map((m) => new Option(m)));
@@ -2104,6 +2159,17 @@
     });
     $("train-recheck").addEventListener("click", async () => { await checkTrainAccess(); if (!hasTrain()) showNotice("No access on this account yet. If you just paid, give it a minute and try again."); });
     $("train-signin").addEventListener("click", () => go("ranks"));
+    $("cardio-race").addEventListener("change", (e) => { $("cardio-race-name").hidden = !e.target.checked; if (e.target.checked) $("cardio-race-name").focus(); });
+    $("train-week-rate").replaceChildren(...[1, 2, 3, 4, 5].map((n) => { const b = make("button", "opt", String(n)); b.type = "button"; b.dataset.rate = n; return b; }));
+    $("train-week-rate").addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o) return; T().weekRate = Number(o.dataset.rate); renderTrainWeek(); });
+    $("train-week-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const S = T(), ws = weekOf(today());
+      if (!S.weekRate) { showNotice("Tap a number from 1 to 5 first."); return; }
+      (S.weekly ||= {})[ws] = { rate: S.weekRate, win: $("train-week-win").value.trim().slice(0, 200), next: $("train-week-next").value.trim().slice(0, 200), stats: weekSummary(ws), sent: false };
+      S.weekRate = null; $("train-week-form").reset(); save(); renderTrainWeek(); void sendTrainWeeks();
+      say("Check-in sent. Your coach will see it. Skål!"); viking?.cheer?.(); sfx.perfect?.();
+    });
   }
 
   // ---------------------------------------------------------------- start
