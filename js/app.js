@@ -2856,21 +2856,28 @@
     { view: "today", sel: [".chips"], title: "Streak, points and freezes", text: "🔥 your streak, ⚡ your points, ❄️ freeze days left. Tap any of them to jump to the details." },
     { view: "saga", sel: ["#streak-hero"], title: "Saga: your journey", text: "See your streak, your best ever and how each habit is going over the last 30 days. Plan vacation days here too, so they don't break your streak." },
     { view: "body", sel: ["#body-form", "#view-body .panel"], title: "Body: track your weight", text: "Log your weight and body fat to see your progress chart and unlock body wins. This is private: only you can see it." },
-    { view: "train", sel: ["#train-main:not([hidden])", "#train-locked:not([hidden])", "#view-train .panel:not([hidden])"], title: "Train: workouts and cardio", text: "Follow your workout program, log lifts and cardio and watch your strength climb. Workout programs are an add-on." },
+    // Train: what's inside when it's locked, a tour of each option when it's open.
+    { view: "train", if: () => !hasTrain(), sel: ["#train-locked .paywall-list"], title: "Train: your training hub 💪", text: "Train is where workouts live: log every lift, track cardio and races, get PR alerts, see progress charts and follow programs from your coach." },
+    { view: "train", if: () => !hasTrain(), sel: ["#train-price"], title: "Unlock Train", text: "Train is a monthly add-on. Got a promo code from your coach? Enter it right below the price for a discount." },
+    { view: "train", if: () => hasTrain(), sel: ["#train-mode"], title: "Train: pick your workout 💪", text: "Three options: Program shows today's workout from your coach. Strength logs lifts. Cardio logs runs, rows, bikes and races." },
+    { view: "train", if: () => hasTrain(), sel: ["#program-box:not([hidden])", "#lift-form:not([hidden])", "#cardio-form:not([hidden])"], title: "Log it", text: "Enter your sets, reps and weight, or distance and time for cardio. Tick \u201cPart of my program\u201d so your coach sees it. New PRs trigger an alert automatically." },
+    { view: "train", if: () => hasTrain(), sel: ["#train-week"], title: "Weekly check-in", text: "Once a week, rate your training, share your biggest win and set next week's focus. It keeps you accountable and your coach in the loop." },
+    { view: "train", if: () => hasTrain(), sel: ["#train-progress:not([hidden])", "#train-cardio:not([hidden])", ".panel:has(> #train-history)", "#train-history"], title: "PRs and progress", text: "Every lift and machine gets its own progress chart, PR list and race results. Your history is saved below." },
+    { view: "train", if: () => hasTrain() && Boolean(T().coach), sel: ["#train-coach"], title: "Coach tools", text: "Open the Program builder to write programs, add YouTube demo videos and see every member's results." },
     { view: "rewards", sel: ["#milestones", "#view-rewards .panel"], title: "Rewards", text: "Earn badges and Viking rewards as your streak grows. Add-ons like coaching and meal plans live here too." },
     { view: "ranks", sel: ["#leaderboard-list", "#view-ranks .panel"], title: "Ranks: the leaderboard", text: "Compete with other Vikings for the year-end grand prize. Others only see your display name, points and streak. Never your weight or notes." },
     { view: "coach", sel: ["#claude-chat-heading", "#view-coach .panel"], title: "Your Viking coach", text: "Stuck? Ask for motivation, a plan or help with a habit. Only what you type is sent." },
     { view: "today", sel: ["#open-settings"], title: "Settings", text: "Turn on reminders, choose which days are required and replay this tour anytime." },
     { view: "today", sel: ["#viking-stage"], title: "You're ready. Skål! 🍻", text: "Tap your Viking anytime for a dose of wisdom. Now go knock out today's non-negotiables!" }
   ];
-  const TOUR_STATE = { i: 0, on: false };
+  const TOUR_STATE = { i: 0, on: false, steps: TOUR };
   function tourTarget(step) {
     for (const s of step.sel) { const el = document.querySelector(s); if (el && el.getClientRects().length) return el; }
     return null;
   }
   function placeTour() {
     if (!TOUR_STATE.on) return;
-    const step = TOUR[TOUR_STATE.i], el = tourTarget(step), hole = $("tour-hole"), card = $("tour-card");
+    const step = TOUR_STATE.steps[TOUR_STATE.i], el = tourTarget(step), hole = $("tour-hole"), card = $("tour-card");
     const vh = window.innerHeight, ch = card.offsetHeight, pad = 8;
     if (!el) { hole.classList.add("none"); hole.style.top = `${vh / 2}px`; hole.style.left = "50%"; card.style.top = `${Math.max(12, (vh - ch) / 2)}px`; return; }
     hole.classList.remove("none");
@@ -2886,12 +2893,13 @@
     }
   }
   function showTourStep(i) {
-    TOUR_STATE.i = Math.max(0, Math.min(TOUR.length - 1, i));
-    const step = TOUR[TOUR_STATE.i], last = TOUR_STATE.i === TOUR.length - 1;
+    const steps = TOUR_STATE.steps;
+    TOUR_STATE.i = Math.max(0, Math.min(steps.length - 1, i));
+    const step = steps[TOUR_STATE.i], last = TOUR_STATE.i === steps.length - 1;
     if (location.hash.slice(1) !== step.view && !(step.view === "today" && !location.hash)) go(step.view);
-    $("tour-count").textContent = `${TOUR_STATE.i + 1} of ${TOUR.length}`;
+    $("tour-count").textContent = `${TOUR_STATE.i + 1} of ${steps.length}`;
     $("tour-title").textContent = step.title; $("tour-text").textContent = step.text;
-    $("tour-dots").replaceChildren(...TOUR.map((_, n) => make("i", n === TOUR_STATE.i ? "on" : "")));
+    $("tour-dots").replaceChildren(...steps.map((_, n) => make("i", n === TOUR_STATE.i ? "on" : "")));
     $("tour-back").hidden = TOUR_STATE.i === 0;
     $("tour-next").textContent = last ? "Let's go!" : TOUR_STATE.i === 0 ? "Show me" : "Next";
     $("tour-skip").hidden = last;
@@ -2909,6 +2917,7 @@
   function startTour() {
     if (TOUR_STATE.on) return;
     $("settings").hidden = true;
+    TOUR_STATE.steps = TOUR.filter((s) => !s.if || s.if());
     TOUR_STATE.on = true; $("tour").hidden = false; document.body.classList.add("touring");
     showTourStep(0); $("tour-next").focus();
   }
@@ -2916,7 +2925,7 @@
     TOUR_STATE.on = false; $("tour").hidden = true; document.body.classList.remove("touring");
     state.tourDone = true; save(); go("today"); window.scrollTo({ top: 0 });
   }
-  $("tour-next").addEventListener("click", () => (TOUR_STATE.i >= TOUR.length - 1 ? endTour() : showTourStep(TOUR_STATE.i + 1)));
+  $("tour-next").addEventListener("click", () => (TOUR_STATE.i >= TOUR_STATE.steps.length - 1 ? endTour() : showTourStep(TOUR_STATE.i + 1)));
   $("tour-back").addEventListener("click", () => showTourStep(TOUR_STATE.i - 1));
   $("tour-skip").addEventListener("click", endTour);
   $("replay-tour").addEventListener("click", startTour);
