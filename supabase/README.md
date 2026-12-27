@@ -62,3 +62,9 @@ Run [`supabase-shoutouts.sql`](../supabase-shoutouts.sql) after `supabase-verifi
 Shout-outs are automatic at a 7-day streak, 30 days, then every 30 days; they appear on the Ranks tab wall.
 The sticker pack (360-day streak, 20,000 points) and T-shirt (500-day streak, 40,000 points) are redeemed in the app with a shipping address.
 Point costs and days live in `nn_reward_rule` (SQL) and `REWARDS` (js/app.js); keep them in step. The end of the SQL file has ready-made queries for the shout-out list and rewards to mail.
+
+# Phone apps
+
+- iPhone: `npm run ios`, then run in Xcode. Apple Health needs the HealthKit capability (already set in `ios/App/App/App.entitlements`).
+- Android: `npm run android`, then run in Android Studio. Needs Node 24+ and Android Studio installed.
+- Before the Play Store: the Health plugin adds Health Connect permissions on Android. Either add Health Connect support or remove those permissions, or Google will ask why they're there.

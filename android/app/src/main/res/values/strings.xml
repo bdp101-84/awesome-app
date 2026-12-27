@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Non Negotiables</string>
+    <string name="title_activity_main">Non Negotiables</string>
+    <string name="package_name">com.nonnegotiables.app</string>
+    <string name="custom_url_scheme">com.nonnegotiables.app</string>
+</resources>
