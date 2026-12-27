@@ -2847,6 +2847,93 @@
     if (!$("gate").hidden || !$("modal").hidden) return setTimeout(goalsWhenReady, 1000);
     openGoals();
   }, 600);
+  // ---------------------------------------------------------------- first-time walkthrough: the Viking shows each tab
+  const TOUR = [
+    { view: "today", sel: [], title: "Welcome, Viking! ⚔️", text: "Let me show you around. It takes about a minute. You can skip anytime and replay it from Settings (the gear, top right)." },
+    { view: "today", sel: ["#nn-list"], title: "Your daily non-negotiables", text: "These are the habits you do every day. Tap each one when it's done. Finish them all to keep your streak alive." },
+    { view: "today", sel: ["#open-goals"], title: "My goals", text: "Pick your level: what time you wake up, how long you read and meditate. Once chosen, a goal locks for 99 successful days, so pick one you can keep." },
+    { view: "today", sel: ["#use-freeze-today"], title: "Sick day", text: "Under the weather? Tap Sick day to freeze today. Your streak stays safe. You get 30 freeze days a year." },
+    { view: "today", sel: [".chips"], title: "Streak, points and freezes", text: "🔥 your streak, ⚡ your points, ❄️ freeze days left. Tap any of them to jump to the details." },
+    { view: "saga", sel: ["#streak-hero"], title: "Saga: your journey", text: "See your streak, your best ever and how each habit is going over the last 30 days. Plan vacation days here too, so they don't break your streak." },
+    { view: "body", sel: ["#body-form", "#view-body .panel"], title: "Body: track your weight", text: "Log your weight and body fat to see your progress chart and unlock body wins. This is private: only you can see it." },
+    { view: "train", sel: ["#train-main:not([hidden])", "#train-locked:not([hidden])", "#view-train .panel:not([hidden])"], title: "Train: workouts and cardio", text: "Follow your workout program, log lifts and cardio and watch your strength climb. Workout programs are an add-on." },
+    { view: "rewards", sel: ["#milestones", "#view-rewards .panel"], title: "Rewards", text: "Earn badges and Viking rewards as your streak grows. Add-ons like coaching and meal plans live here too." },
+    { view: "ranks", sel: ["#leaderboard-list", "#view-ranks .panel"], title: "Ranks: the leaderboard", text: "Compete with other Vikings for the year-end grand prize. Others only see your display name, points and streak. Never your weight or notes." },
+    { view: "coach", sel: ["#claude-chat-heading", "#view-coach .panel"], title: "Your Viking coach", text: "Stuck? Ask for motivation, a plan or help with a habit. Only what you type is sent." },
+    { view: "today", sel: ["#open-settings"], title: "Settings", text: "Turn on reminders, choose which days are required and replay this tour anytime." },
+    { view: "today", sel: ["#viking-stage"], title: "You're ready. Skål! 🍻", text: "Tap your Viking anytime for a dose of wisdom. Now go knock out today's non-negotiables!" }
+  ];
+  const TOUR_STATE = { i: 0, on: false };
+  function tourTarget(step) {
+    for (const s of step.sel) { const el = document.querySelector(s); if (el && el.getClientRects().length) return el; }
+    return null;
+  }
+  function placeTour() {
+    if (!TOUR_STATE.on) return;
+    const step = TOUR[TOUR_STATE.i], el = tourTarget(step), hole = $("tour-hole"), card = $("tour-card");
+    const vh = window.innerHeight, ch = card.offsetHeight, pad = 8;
+    if (!el) { hole.classList.add("none"); hole.style.top = `${vh / 2}px`; hole.style.left = "50%"; card.style.top = `${Math.max(12, (vh - ch) / 2)}px`; return; }
+    hole.classList.remove("none");
+    const r = el.getBoundingClientRect();
+    const top = Math.max(4, r.top - pad), bottom = Math.min(vh - 4, r.bottom + pad);
+    Object.assign(hole.style, { top: `${top}px`, left: `${Math.max(4, r.left - pad)}px`, width: `${Math.min(window.innerWidth - 8, r.width + pad * 2)}px`, height: `${Math.max(0, bottom - top)}px` });
+    const below = vh - bottom, above = top;
+    if (below >= ch + 16) card.style.top = `${bottom + 12}px`;
+    else if (above >= ch + 16) card.style.top = `${top - ch - 12}px`;
+    else { // Tall section: highlight its top part and put the card underneath.
+      const cut = Math.max(top + 60, vh - ch - 24);
+      hole.style.height = `${cut - top}px`; card.style.top = `${cut + 12}px`;
+    }
+  }
+  function showTourStep(i) {
+    TOUR_STATE.i = Math.max(0, Math.min(TOUR.length - 1, i));
+    const step = TOUR[TOUR_STATE.i], last = TOUR_STATE.i === TOUR.length - 1;
+    if (location.hash.slice(1) !== step.view && !(step.view === "today" && !location.hash)) go(step.view);
+    $("tour-count").textContent = `${TOUR_STATE.i + 1} of ${TOUR.length}`;
+    $("tour-title").textContent = step.title; $("tour-text").textContent = step.text;
+    $("tour-dots").replaceChildren(...TOUR.map((_, n) => make("i", n === TOUR_STATE.i ? "on" : "")));
+    $("tour-back").hidden = TOUR_STATE.i === 0;
+    $("tour-next").textContent = last ? "Let's go!" : TOUR_STATE.i === 0 ? "Show me" : "Next";
+    $("tour-skip").hidden = last;
+    setTimeout(() => {
+      const el = tourTarget(step);
+      if (el) {
+        const r = el.getBoundingClientRect(), vh = window.innerHeight, room = vh - $("tour-card").offsetHeight - 40;
+        if (r.height > room * 0.8) { if (r.top < 60 || r.top > 140) window.scrollBy({ top: r.top - 80, behavior: "instant" }); }
+        else if (r.top < 70 || r.bottom > vh - 200) el.scrollIntoView({ block: "center", behavior: "instant" });
+      }
+      placeTour(); setTimeout(placeTour, 250);
+    }, 120);
+    if (last) setTimeout(() => viking?.cheer?.(), 400);
+  }
+  function startTour() {
+    if (TOUR_STATE.on) return;
+    $("settings").hidden = true;
+    TOUR_STATE.on = true; $("tour").hidden = false; document.body.classList.add("touring");
+    showTourStep(0); $("tour-next").focus();
+  }
+  function endTour() {
+    TOUR_STATE.on = false; $("tour").hidden = true; document.body.classList.remove("touring");
+    state.tourDone = true; save(); go("today"); window.scrollTo({ top: 0 });
+  }
+  $("tour-next").addEventListener("click", () => (TOUR_STATE.i >= TOUR.length - 1 ? endTour() : showTourStep(TOUR_STATE.i + 1)));
+  $("tour-back").addEventListener("click", () => showTourStep(TOUR_STATE.i - 1));
+  $("tour-skip").addEventListener("click", endTour);
+  $("replay-tour").addEventListener("click", startTour);
+  document.addEventListener("keydown", (e) => {
+    if (!TOUR_STATE.on) return;
+    if (e.key === "Escape") endTour();
+    else if (e.key === "ArrowRight") $("tour-next").click();
+    else if (e.key === "ArrowLeft" && TOUR_STATE.i) $("tour-back").click();
+  });
+  window.addEventListener("resize", placeTour);
+  // First visit: once they're in, goals are picked and nothing else is on screen.
+  setTimeout(function tourWhenReady() {
+    if (state.tourDone || TOUR_STATE.on) return;
+    if (!state.goalsChosen || !$("gate").hidden || !$("modal").hidden || !$("settings").hidden) return setTimeout(tourWhenReady, 1200);
+    startTour();
+  }, 1500);
+
   initChat();
   void initAccount();
 

@@ -646,8 +646,24 @@
         <input type="checkbox" id="compact-on">
       </label>
       <div class="modal-actions">
+        <button class="btn gold" type="button" id="replay-tour"><svg class="icon"><use href="#i-map"/></svg>Take the app tour</button>
         <button class="btn blue" type="button" id="enable-notifications"><svg class="icon"><use href="#i-bell"/></svg>Allow phone/desktop notifications</button>
         <p class="sub" id="install-hint">Tip: add this app to your home screen for the best experience. On iPhone, tap Share, then Add to Home Screen.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- first-time walkthrough -->
+  <div id="tour" class="tour" hidden>
+    <div class="tour-hole" id="tour-hole"></div>
+    <div class="tour-card" id="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-text">
+      <div class="tour-top"><span class="tour-count" id="tour-count"></span><button type="button" class="link-btn" id="tour-skip">Skip tour</button></div>
+      <h3 id="tour-title"></h3>
+      <p id="tour-text"></p>
+      <div class="tour-dots" id="tour-dots" aria-hidden="true"></div>
+      <div class="tour-btns">
+        <button type="button" class="btn ghost small" id="tour-back">Back</button>
+        <button type="button" class="btn small" id="tour-next">Next</button>
       </div>
     </div>
   </div>
