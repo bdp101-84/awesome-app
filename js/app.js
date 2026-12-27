@@ -126,10 +126,12 @@
     ["#ff8fa3", "#d6476a"], ["#ff6b4a", "#c2361a"], ["#6ad4ff", "#1f8fd6"], ["#7cf0b0", "#1fa866"], ["#b89bff", "#6a3fd6"],
     ["#5f7bff", "#2a3fd6"], ["#ffb347", "#d65a00"], ["#f0e6ff", "#a46bff"], ["#ffe680", "#ff7a1a"]
   ];
+  // Shout-outs are automatic: a 7-day streak, 30 days, then every 30 days. Sticker and T-shirt are redeemed with points.
+  const nextShoutout = (best) => (best < 7 ? 7 : best < 30 ? 30 : (Math.floor(best / 30) + 1) * 30);
+  const shoutoutsUpTo = (best) => [...(best >= 7 ? [7] : []), ...Array.from({ length: Math.floor(best / 30) }, (_, i) => (i + 1) * 30)];
   const REWARDS = [
-    { id: "shoutout", days: 30, name: "Shout-out", desc: "We celebrate you by name on our socials and in the app.", art: "megaphone" },
-    { id: "sticker", days: 90, name: "Viking sticker pack", desc: "Die-cut stickers mailed to your door.", art: "sticker" },
-    { id: "tshirt", days: 180, name: "Non Negotiables T-shirt", desc: "Can't be bought. Only earned.", art: "shirt" }
+    { id: "sticker", days: 360, cost: 20000, name: "Viking sticker pack", desc: "Die-cut stickers mailed to your door.", art: "sticker" },
+    { id: "tshirt", days: 500, cost: 40000, name: "Non Negotiables T-shirt", desc: "Can't be bought. Only earned.", art: "shirt" }
   ];
   const REWARD_ART = {
     megaphone: '<path d="M6 18v-6l16-7v20L6 18z" fill="#ff7a1a" stroke="#d65a00" stroke-width="2" stroke-linejoin="round"/><path d="M8 18l2 7h4l-2-7" fill="#ffc21a" stroke="#d65a00" stroke-width="2" stroke-linejoin="round"/><path d="M26 11c2 2 2 6 0 8" stroke="#d65a00" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
@@ -203,7 +205,7 @@
 
   let state = loadState();
   // Fields that change without the person doing anything; they don't count as edits for the backup.
-  const VOLATILE = new Set(["sync", "savedAt", "h", "subs", "access", "ownerId"]);
+  const VOLATILE = new Set(["sync", "savedAt", "h", "subs", "access", "ownerId", "rewardBal"]);
   function stateHash(st = state) {
     const str = JSON.stringify(st, (k, v) => (VOLATILE.has(k) ? undefined : v));
     let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
@@ -611,17 +613,29 @@
     $("r-badges").textContent = G.earned.length;
     $("r-best").textContent = G.best;
     const ms = $("milestones"); ms.replaceChildren();
+    const bal = rewardBalance();
+    $("reward-balance").textContent = `${bal.toLocaleString()} points to spend`;
+    { // automatic shout-outs
+      const next = nextShoutout(G.best), prev = next === 7 ? 0 : next === 30 ? 7 : next - 30, got = shoutoutsUpTo(G.best);
+      const li = make("li", "reward shout");
+      const art = make("div", "r-art"); art.innerHTML = svgIcon(REWARD_ART.megaphone);
+      const info = make("div");
+      info.append(make("h3", "", "Shout-outs · automatic"), make("p", "sub", `7 days, 30 days, then every month. Next at ${next} days.`));
+      const bar = make("div", "bar"); const fill = make("i"); fill.style.width = `${Math.min(100, Math.max(0, ((G.best - prev) / (next - prev)) * 100))}%`; bar.append(fill); info.append(bar);
+      li.append(art, info, make("span", got.length ? "tag Health" : "sub", got.length ? `${got.length} earned` : `${next - G.best} to go`)); ms.append(li);
+    }
     for (const r of REWARDS) {
-      const ready = G.best >= r.days, claimed = state.claims[r.id];
-      const li = make("li", `reward${claimed ? " claimed" : ready ? " ready" : ""}`);
+      const ready = G.best >= r.days, claimed = state.claims[r.id], afford = bal >= r.cost;
+      const li = make("li", `reward${claimed ? " claimed" : ready && afford ? " ready" : ""}`);
       const art = make("div", "r-art"); art.innerHTML = svgIcon(REWARD_ART[r.art]);
       const info = make("div");
-      info.append(make("h3", "", r.name), make("p", "sub", `${r.days}-day streak · ${r.desc}`));
+      info.append(make("h3", "", r.name), make("p", "sub", `${r.days}-day streak + ${r.cost.toLocaleString()} points · ${r.desc}`));
       const bar = make("div", "bar"); const fill = make("i"); fill.style.width = `${Math.min(100, (G.best / r.days) * 100)}%`; bar.append(fill); info.append(bar);
       let action;
-      if (claimed) action = make("span", "tag Health", "Claimed");
-      else if (ready) { action = make("button", "btn gold small", "Claim"); action.type = "button"; action.addEventListener("click", () => claimReward(r)); }
-      else action = make("span", "sub", `${r.days - G.best} to go`);
+      if (claimed) action = make("span", "tag Health", "Redeemed");
+      else if (ready && afford) { action = make("button", "btn gold small", "Redeem"); action.type = "button"; action.addEventListener("click", () => claimReward(r)); }
+      else if (ready) action = make("span", "sub", `${(r.cost - bal).toLocaleString()} pts to go`);
+      else action = make("span", "sub", `${r.days - G.best} days to go`);
       li.append(art, info, action); ms.append(li);
     }
     const bg = $("badges"); bg.replaceChildren();
@@ -1240,8 +1254,15 @@
     }
     for (const r of REWARDS) {
       if (before.best < r.days && G.best >= r.days) {
-        celebrateLater(() => openModal({ title: "You earned a reward!", art: svgIcon(REWARD_ART[r.art]), body: [make("h3", "", r.name), r.desc], actions: [{ label: "Claim it", cls: "btn gold", run: () => claimReward(r) }, { label: "Later", cls: "btn ghost" }] }));
+        celebrateLater(() => openModal({ title: "You earned a reward!", art: svgIcon(REWARD_ART[r.art]), body: [make("h3", "", r.name), `${r.desc} Redeem it with ${r.cost.toLocaleString()} points.`], actions: [{ label: "Redeem it", cls: "btn gold", run: () => claimReward(r) }, { label: "Later", cls: "btn ghost" }] }));
       }
+    }
+    const newShout = shoutoutsUpTo(G.best).filter((d) => d > before.best).pop();
+    if (newShout) {
+      celebrateLater(() => { sfx.badge(); openModal({ title: "Shout-out! 📣", art: svgIcon(REWARD_ART.megaphone), viking: false,
+        body: [make("h3", "", `${newShout}-day streak!`), "Legend. You're on the Viking shout-outs wall on the Ranks tab, and we'll give you a shout-out on our socials."],
+        actions: [{ label: "See the wall", cls: "btn gold", run: () => go("ranks") }, { label: "Continue", cls: "btn ghost" }] }); });
+      queueSync(1500);
     }
   }
 
@@ -1546,6 +1567,7 @@
     }
     void sendCheckins();
     await loadMyStats();
+    void loadRewardsServer();
     if (hasJoined) await loadLeaderboard().catch((e) => console.warn(e));
   }
   // Required days go to the server too, so verified streaks follow the same rules.
@@ -1643,25 +1665,52 @@
     finally { ACCESS.authReady = true; renderGate(); }
   }
 
-  async function claimReward(r) {
+  // Points left to spend on rewards: the server's number once signed in, otherwise this device's.
+  function rewardBalance() {
+    if (state.rewardBal && state.rewardBal.uid === currentUser?.id) return state.rewardBal.balance;
+    return Math.max(0, G.points - REWARDS.filter((r) => state.claims[r.id]).reduce((n, r) => n + r.cost, 0));
+  }
+  async function loadRewardsServer() {
+    if (!supabaseClient || !currentUser) return;
+    const uid = currentUser.id;
+    const sh = await supabaseClient.rpc("claim_shoutouts");
+    if (sh.error) return; // not set up on the server yet
+    const b = await supabaseClient.rpc("my_reward_balance");
+    if (!b.error && b.data && currentUser?.id === uid) { state.rewardBal = { uid, ...b.data }; save(); renderRewards(); }
+    void loadShoutoutWall();
+  }
+  async function loadShoutoutWall() {
+    const { data, error } = await supabaseClient.rpc("recent_shoutouts");
+    const wall = $("shoutout-wall");
+    if (error) { $("shoutouts-panel").hidden = true; return; }
+    $("shoutouts-panel").hidden = false;
+    wall.replaceChildren(...(data.length ? data.map((r) => {
+      const li = make("li"); li.innerHTML = useIcon("i-flame");
+      li.append(make("b", "", r.display_name), make("span", "", ` hit a ${r.days}-day streak!`), make("small", "sub", fmtDay(String(r.created_at).slice(0, 10), { month: "short", day: "numeric" })));
+      return li;
+    }) : [make("li", "sub", "No shout-outs yet. Hit a 7-day streak to be first on the wall!")]));
+  }
+  function claimReward(r) {
     if (state.claims[r.id]) return;
-    if (!currentUser) {
-      openModal({ title: "Sign in to claim", body: "Create a free account so we know where to send your reward.", actions: [{ label: "Go to account", cls: "btn", run: () => go("ranks") }, { label: "Later", cls: "btn ghost" }] });
-      return;
+    if (!currentUser) { go("ranks"); return showNotice("Sign in to redeem rewards."); }
+    const name = make("input", "field"); name.maxLength = 100; name.autocomplete = "name"; name.placeholder = "Full name";
+    const addr = make("textarea", "field"); addr.rows = 3; addr.maxLength = 400; addr.autocomplete = "street-address"; addr.placeholder = "Street, city, state, ZIP";
+    const lbl = (t, f) => { const l = make("label", "lbl", t); return [l, f]; };
+    openModal({ title: `Redeem: ${r.name}`, art: svgIcon(REWARD_ART[r.art]),
+      body: [`This uses ${r.cost.toLocaleString()} of your ${rewardBalance().toLocaleString()} points. Where should we mail it?`, ...lbl("Name", name), ...lbl("Shipping address", addr)],
+      actions: [{ label: `Redeem for ${r.cost.toLocaleString()} points`, cls: "btn gold", run: () => submitClaim(r, name.value.trim(), addr.value.trim()) }, { label: "Cancel", cls: "btn ghost" }] });
+  }
+  async function submitClaim(r, shipName, shipAddress) {
+    if (!shipName || shipAddress.length < 10) { showNotice("Add your name and full shipping address."); return claimReward(r); }
+    const { error } = await supabaseClient.from("reward_claims").insert({ user_id: currentUser.id, reward: r.id, streak_days: G.best, ship_name: shipName, ship_address: shipAddress });
+    if (error && !/duplicate|unique/i.test(error.message || "")) {
+      const m = error.message || "";
+      return openModal({ title: "Not yet", body: /Verified streak|Not enough points/i.test(m)
+        ? [`Rewards are checked against the check-ins saved to your account. ${m}`, "Keep checking in while signed in and you'll get there!"]
+        : "Couldn't redeem right now. Your points are safe. Try again in a minute." });
     }
-    try {
-      const { error } = await supabaseClient.from("reward_claims").insert({ user_id: currentUser.id, reward: r.id, streak_days: G.best });
-      if (error && /Verified streak/i.test(error.message || "")) {
-        openModal({ title: "Not verified yet", body: [`Rewards are checked against the check-ins saved to your account. ${error.message}`, "Keep checking in while signed in and you'll get there!"] });
-        return;
-      }
-      if (error && !/duplicate|unique/i.test(error.message || "")) throw error;
-      state.claims[r.id] = today(); save(); refresh();
-      openModal({ title: "Claimed!", art: svgIcon(REWARD_ART[r.art]), body: r.id === "shoutout" ? "Watch for your shout-out this week. Legend!" : "We'll email you soon to get your shipping address." });
-    } catch (e) {
-      console.error(e);
-      openModal({ title: "Almost there", body: "Reward claiming opens very soon. Your reward is saved and waiting for you." });
-    }
+    state.claims[r.id] = today(); save(); await loadRewardsServer(); refresh();
+    openModal({ title: "Redeemed! 🎉", art: svgIcon(REWARD_ART[r.art]), body: `Your ${r.name} is on its way. We'll ship it to ${shipName} within 2 weeks. Skål!` });
   }
 
   // chat
@@ -2864,7 +2913,7 @@
     { view: "train", if: () => hasTrain(), sel: ["#train-week"], title: "Weekly check-in", text: "Once a week, rate your training, share your biggest win and set next week's focus. It keeps you accountable and your coach in the loop." },
     { view: "train", if: () => hasTrain(), sel: ["#train-progress:not([hidden])", "#train-cardio:not([hidden])", ".panel:has(> #train-history)", "#train-history"], title: "PRs and progress", text: "Every lift and machine gets its own progress chart, PR list and race results. Your history is saved below." },
     { view: "train", if: () => hasTrain() && Boolean(T().coach), sel: ["#train-coach"], title: "Coach tools", text: "Open the Program builder to write programs, add YouTube demo videos and see every member's results." },
-    { view: "rewards", sel: ["#milestones", "#view-rewards .panel"], title: "Rewards", text: "Earn badges and Viking rewards as your streak grows. Add-ons like coaching and meal plans live here too." },
+    { view: "rewards", sel: ["#milestones", "#view-rewards .panel"], title: "Viking rewards", text: "Automatic shout-outs at 7 days, 30 days and every month after. Keep going and redeem your points for a sticker pack at 360 days and a T-shirt at 500." },
     { view: "ranks", sel: ["#leaderboard-list", "#view-ranks .panel"], title: "Ranks: the leaderboard", text: "Compete with other Vikings for the year-end grand prize. Others only see your display name, points and streak. Never your weight or notes." },
     { view: "coach", sel: ["#claude-chat-heading", "#view-coach .panel"], title: "Your Viking coach", text: "Stuck? Ask for motivation, a plan or help with a habit. Only what you type is sent." },
     { view: "today", sel: ["#open-settings"], title: "Settings", text: "Turn on reminders, choose which days are required and replay this tour anytime." },

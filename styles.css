@@ -635,3 +635,9 @@ body.gated { overflow: hidden; }
 .tour-btns { display: flex; justify-content: space-between; gap: 10px; margin-top: 12px; }
 .tour-btns .btn { flex: 1; }
 body.touring { overflow: hidden; }
+
+.shout-wall { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.shout-wall li { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 14px; font-weight: 800; }
+.shout-wall li .icon { color: var(--ember); flex: none; }
+.shout-wall li small { margin-left: auto; }
+.reward.shout { border-color: #ffd0a8; background: #fff8f1; }
