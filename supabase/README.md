@@ -34,3 +34,15 @@ In `index.html`, replace `YOUR_SUPABASE_PROJECT_URL` and `YOUR_SUPABASE_PUBLISHA
 Serve Non Negotiables Habit Tracker over HTTPS from the same origin configured in `APP_ORIGIN`. Create or sign into an account in the leaderboard section; joining the leaderboard is not required to chat. After confirming the account if email confirmation is enabled, choose a model and send a message.
 
 Chat history is kept in page memory and clears when the page reloads. Messages are sent to Anthropic for a reply. The server allows up to 50 requests per signed-in user per UTC day and limits message size and conversation length. Configure any Anthropic spend controls available to your account as an additional safeguard.
+
+# Stripe payments setup
+
+The website sells the membership and add-ons through Stripe Checkout. The `stripe` Edge Function holds the prices, creates checkout and billing-portal pages for the signed-in user, and receives Stripe webhooks that unlock or lock products in `nn_entitlements`. The iPhone and Android apps don't show web checkout; anyone who paid on the web is unlocked there too.
+
+1. Run [`supabase-stripe.sql`](../supabase-stripe.sql) in the SQL Editor.
+2. Create the `stripe` Edge Function from `supabase/functions/stripe/index.ts` and turn **off** JWT verification for it (Stripe can't sign in; the function checks app users and Stripe signatures itself).
+3. Add secrets: `STRIPE_SECRET_KEY` (Stripe → Developers → API keys) and, after step 4, `STRIPE_WEBHOOK_SECRET`. `APP_ORIGIN` may list several origins separated by commas (for example the GitHub Pages origin and your own domain).
+4. In Stripe → Developers → Webhooks, add the endpoint `https://YOUR_PROJECT_REF.supabase.co/functions/v1/stripe` with the events `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted` and `invoice.paid`. Copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
+5. In Stripe → Settings → Billing → Customer portal, save the settings once so members can cancel and update cards.
+
+Never put a Stripe secret key or webhook secret in `index.html` or GitHub.

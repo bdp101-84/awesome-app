@@ -57,6 +57,8 @@
     { id: "meals", name: "Meal plans", price: 100, desc: "Simple weekly meals and grocery lists that fit your goals.", icon: "meal" },
     { id: "bundle", name: "The full Viking bundle", price: 200, desc: "All four: weekly check-ins, a monthly 1-on-1, workout programs and meal plans.", icon: "chest", bundle: true }
   ];
+  const MEMBERSHIP = { id: "member", name: "Non Negotiables membership", price: 9.99, desc: "Support the app and keep every feature: streaks, badges, the leaderboard, check-ins and your Viking coach.", icon: "sun" };
+  const CAN_BUY = !window.Capacitor?.isNativePlatform?.();
   const RATE_NOW = { type: "ratings", q: "Rate your life right now", hint: "1 = struggling, 5 = thriving" };
   const NPS = { type: "nps", key: "nps", q: "How likely are you to recommend Non Negotiables to a friend?" };
   const FEEL_Q = { type: "choice", key: "feel", q: "How do you feel compared to when you started?", options: FEEL };
@@ -1031,7 +1033,33 @@
   const SOLO_TOTAL = ADDONS.filter((a) => !a.bundle).reduce((n, a) => n + a.price, 0);
   function renderAddons() {
     const ul = $("addons"); if (!ul) return; ul.replaceChildren();
-    ADDONS.forEach((a) => {
+    $("levelup-sub").textContent = CAN_BUY ? "Monthly. Cancel anytime from this page." : "Monthly add-ons, coming soon. Tap I'm interested to save your spot.";
+    [MEMBERSHIP, ...ADDONS].forEach((a) => {
+      const own = owns(a.id);
+      if (CAN_BUY || own) {
+        const li = make("li", `reward addon${a.bundle ? " bundle" : ""}${own ? " picked" : ""}`);
+        const art = make("div", "r-art"); art.innerHTML = svgIcon(QUEST_ICONS[a.icon]);
+        const text = make("div");
+        if (a.bundle) text.append(make("span", "addon-tag", `Best value · save $${SOLO_TOTAL - a.price}`));
+        const h = make("h3", "", a.name); h.append(make("span", "addon-price", ` $${a.price}/mo`));
+        text.append(h, make("p", "sub", a.desc));
+        if (own) text.append(make("p", "addon-note", "✓ Active on your account"));
+        const btns = make("div", "addon-btns");
+        if (own) {
+          if (CAN_BUY && own.from_stripe) { const m = make("button", "btn ghost small", "Manage"); m.type = "button"; m.addEventListener("click", openBilling); btns.append(m); }
+        } else {
+          const b = make("button", a.bundle || a.id === "member" ? "btn gold small" : "btn small", `Join · $${a.price}/mo`); b.type = "button";
+          b.addEventListener("click", () => startCheckout(a.id));
+          btns.append(b);
+        }
+        if (a.booking && BOOKING_URL && own) {
+          const book = make("a", "btn blue small", "Book a time"); book.href = BOOKING_URL; book.target = "_blank"; book.rel = "noopener";
+          btns.append(book);
+        }
+        li.append(art, text, btns); ul.append(li);
+        return;
+      }
+      if (a.id === "member") return;
       const mine = state.interest[a.id]?.removed ? null : state.interest[a.id];
       const li = make("li", `reward addon${a.bundle ? " bundle" : ""}${mine ? " picked" : ""}`);
       const art = make("div", "r-art"); art.innerHTML = svgIcon(QUEST_ICONS[a.icon]);
@@ -1074,6 +1102,54 @@
           : "Coming soon. This just saves your spot. You won't be charged. Sign in on the Ranks tab so we can count you.")],
       actions
     });
+  }
+
+  // ---------------------------------------------------------------- payments (Stripe, website only)
+  // Prices live on the server. The iPhone/Android apps don't sell here (store rules); people who paid on the web are unlocked there too.
+  function owns(id) { return (state.subs?.list || []).find((e) => e.product === id) || null; }
+  async function fetchEntitlements() {
+    if (!supabaseClient || !currentUser) return;
+    const { data, error } = await supabaseClient.rpc("my_entitlements");
+    if (error) { console.warn("Couldn't check purchases:", error.message); return; }
+    state.subs = { list: (data || []).map((e) => ({ product: e.product, from_stripe: Boolean(e.from_stripe) })), checked: new Date().toISOString() };
+    save(); renderAddons();
+  }
+  async function payRequest(body) {
+    const { data, error } = await supabaseClient.functions.invoke("stripe", { body: { ...body, return_url: location.origin + location.pathname } });
+    if (!error) return data || {};
+    let info = {}; try { info = await error.context?.json?.() || {}; } catch { /* not JSON */ }
+    return { error: info.error || "Payments are busy. Try again in a minute.", owned: info.owned };
+  }
+  async function startCheckout(product, promo) {
+    if (!CAN_BUY) return;
+    if (!supabaseClient || !currentUser) { showNotice("Sign in first, so your purchase unlocks your account."); go("ranks"); return; }
+    if (startCheckout.busy) return; startCheckout.busy = true;
+    say("Opening secure checkout...");
+    try {
+      const r = await payRequest({ action: "checkout", product, promo: promo || undefined });
+      if (r.url) { location.href = r.url; return; }
+      if (r.owned) { await fetchEntitlements(); await checkTrainAccess(); showNotice("You already have this. Tap Manage to change it."); return; }
+      showNotice(r.error);
+    } finally { startCheckout.busy = false; }
+  }
+  async function openBilling() {
+    if (!supabaseClient || !currentUser) return;
+    const r = await payRequest({ action: "portal" });
+    if (r.url) location.href = r.url; else showNotice(r.error);
+  }
+  // Back from Stripe: ?paid=<product> or ?checkout=cancelled
+  const RETURN = new URLSearchParams(location.search);
+  if (RETURN.has("paid") || RETURN.has("checkout")) history.replaceState(null, "", location.pathname + location.hash);
+  async function afterCheckout() {
+    if (afterCheckout.done) return; afterCheckout.done = true;
+    const paid = RETURN.get("paid");
+    if (RETURN.get("checkout") === "cancelled") { showNotice("Checkout cancelled. You weren't charged."); return; }
+    if (!paid) return;
+    const name = paid === "member" ? MEMBERSHIP.name : ADDONS.find((a) => a.id === paid)?.name || "Your purchase";
+    openModal({ title: "Payment received!", viking: true, body: [`Unlocking ${name.toLowerCase()} on your account. Skål!`, "It usually takes a few seconds. You'll get a receipt by email."], onOpen: (v) => v?.cheer?.() });
+    for (let i = 0; i < 8 && !owns(paid); i++) { await fetchEntitlements(); if (!owns(paid)) await new Promise((r) => setTimeout(r, 2500)); }
+    await checkTrainAccess();
+    if (!owns(paid)) showNotice("Still unlocking. Reload the page in a minute, or email us if it doesn't show up.");
   }
 
   async function sendInterest() {
@@ -1381,7 +1457,7 @@
     currentUser = user; hasJoined = Boolean(data);
     currentDisplayName = data?.display_name || user.user_metadata?.display_name?.trim() || "";
     updateAuthUI();
-    void checkTrainAccess(); void sendTrainWeeks();
+    void checkTrainAccess(); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
     setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
     await loadLeaderboard();
     queueSync(0);
@@ -1521,7 +1597,7 @@
     try {
       const { error } = await supabaseClient.auth.signOut();
       if (error) throw error;
-      currentUser = null; currentDisplayName = ""; hasJoined = false; clearChat(); updateAuthUI(); if (state.train) { state.train.access = { ok: false, checked: null }; state.train.coach = false; state.train.prog = null; builder.open = false; save(); renderTrain(); }
+      currentUser = null; currentDisplayName = ""; hasJoined = false; clearChat(); updateAuthUI(); if (state.train) { state.train.access = { ok: false, checked: null }; state.train.coach = false; state.train.prog = null; builder.open = false; save(); renderTrain(); } state.subs = { list: [], checked: null }; save(); renderAddons();
       setStatus("You're signed out."); $("leaderboard-list").replaceChildren(make("li", "", "Sign in to see the leaderboard.")); $("podium").hidden = true;
     } catch (e) { showNotice(`Could not sign out: ${e.message || "unexpected error"}`); }
   }
@@ -2061,7 +2137,7 @@
     $("train-price-note").textContent = S.promo ? `Promo ${S.promo.code} applied. That's on top of your app membership.` : "Monthly add-on. Cancel anytime.";
     $("train-signin").hidden = signedIn;
     $("train-buy").hidden = !signedIn; $("train-promo-form").hidden = !signedIn; $("train-recheck").hidden = !signedIn;
-    const want = state.interest.programs && !state.interest.programs.removed;
+    const want = !CAN_BUY && state.interest.programs && !state.interest.programs.removed;
     $("train-buy").textContent = want ? "You're on the list ✓" : `Unlock for ${$("train-price").textContent}`;
     $("train-buy").disabled = Boolean(want);
   }
@@ -2156,6 +2232,7 @@
     });
     $("train-buy").addEventListener("click", () => {
       const S = T();
+      if (CAN_BUY) { void startCheckout("programs", S.promo?.code); return; }
       state.interest.programs = { price: S.promo ? `$${S.promo.cents / 100}/mo with ${S.promo.code}` : `$${TRAIN_PRICE}/mo`, note: "From the Train tab", sent: false };
       save(); void sendInterest(); renderTrainLocked(); renderAddons();
       openModal({ title: "You're on the list!", viking: true, body: ["Payments open very soon. We'll unlock Train on your account the moment they do.", "Already paid or got access from your coach? Tap \"I already have access\"."], onOpen: (v) => v?.cheer?.() });

@@ -2,3 +2,6 @@ project_id = "awesome-app"
 
 [functions.claude-chat]
 verify_jwt = true
+
+[functions.stripe]
+verify_jwt = false
