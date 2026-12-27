@@ -1143,6 +1143,11 @@
       showNotice(r.error);
     } finally { startCheckout.busy = false; }
   }
+  // Ask the server to look up this account's subscriptions in Stripe right now (in case Stripe's message is late).
+  async function syncFromStripe() {
+    if (!supabaseClient || !currentUser) return;
+    try { await payRequest({ action: "sync" }); } catch (e) { console.warn("Sync failed:", e?.message || e); }
+  }
   async function openBilling() {
     if (!supabaseClient || !currentUser) return;
     const r = await payRequest({ action: "portal" });
@@ -1158,9 +1163,12 @@
     if (!paid) return;
     const name = paid === "member" ? MEMBERSHIP.name : ADDONS.find((a) => a.id === paid)?.name || "Your purchase";
     openModal({ title: "Payment received!", viking: true, body: [`Unlocking ${name.toLowerCase()} on your account. Skål!`, "It usually takes a few seconds. You'll get a receipt by email."], onOpen: (v) => v?.cheer?.() });
-    for (let i = 0; i < 8 && !owns(paid); i++) { await fetchEntitlements(); if (!owns(paid)) await new Promise((r) => setTimeout(r, 2500)); }
+    for (let i = 0; i < 8 && !owns(paid); i++) {
+      if (i === 1 || i === 4) await syncFromStripe();
+      await fetchEntitlements(); if (!owns(paid)) await new Promise((r) => setTimeout(r, 2500));
+    }
     await checkTrainAccess(); await checkAccess();
-    if (!owns(paid)) showNotice("Still unlocking. Reload the page in a minute, or email us if it doesn't show up.");
+    if (!owns(paid)) showNotice("Still unlocking. Wait a minute, then tap Check again. Your card is safe with Stripe.");
   }
 
   async function sendInterest() {
@@ -2763,7 +2771,7 @@
     });
     $("gate-check-signin").addEventListener("click", () => { ACCESS.view = null; ACCESS.mode = "in"; renderGate(); $("gate-password").focus(); });
     $("gate-trial").addEventListener("click", () => startCheckout("member"));
-    $("gate-recheck").addEventListener("click", async () => { gateMsg(""); await checkAccess(); await fetchEntitlements(); if (gateView() === "pay") gateMsg("No membership on this account yet. If you just paid, wait a minute and tap Check again."); });
+    $("gate-recheck").addEventListener("click", async () => { gateMsg(""); await syncFromStripe(); await checkAccess(); await fetchEntitlements(); if (gateView() === "pay") gateMsg("No membership on this account yet. If you just paid, wait a minute and tap Check again."); });
     $("gate-signout").addEventListener("click", signOut);
     $("gate-code-open").addEventListener("click", () => { $("gate-code-form").hidden = false; $("gate-code-open").hidden = true; $("gate-code").focus(); });
     $("gate-code-form").addEventListener("submit", async (e) => {

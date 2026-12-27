@@ -158,6 +158,16 @@ async function handleApp(req: Request, origin: string) {
     return json({ url: s.url }, 200, origin);
   }
 
+  // Ask Stripe directly for this person's subscriptions (doesn't wait for the webhook).
+  if (body.action === "sync") {
+    const rows = await dbRows(`nn_stripe_customers?user_id=eq.${user.id}&select=customer_id`);
+    if (!rows[0]) return json({ synced: 0 }, 200, origin);
+    const list = await stripe("GET", `subscriptions?customer=${encodeURIComponent(String(rows[0].customer_id))}&status=all&limit=20`);
+    let synced = 0;
+    for (const sub of list?.data || []) if (sub?.metadata?.user_id === user.id) { await syncSubscription(sub.id); synced++; }
+    return json({ synced }, 200, origin);
+  }
+
   if (body.action !== "checkout") return json({ error: "Unknown action." }, 400, origin);
   const product = String(body.product || ""), item = PRODUCTS[product];
   if (!item) return json({ error: "Unknown product." }, 400, origin);
