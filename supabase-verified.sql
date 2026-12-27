@@ -205,3 +205,7 @@ end $$;
 drop trigger if exists reward_claims_check on public.reward_claims;
 create trigger reward_claims_check before insert on public.reward_claims
   for each row execute function public.nn_check_claim();
+
+grant select, insert, delete on public.checkins to authenticated;
+grant select, insert, delete on public.freeze_days to authenticated;
+grant select, insert on public.reward_claims to authenticated;

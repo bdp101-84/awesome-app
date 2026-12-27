@@ -114,3 +114,5 @@ begin
   return query select s, b, pts;
 end $$;
 revoke all on function public.nn_stats(uuid, int) from public, anon, authenticated;
+
+grant select, insert, update, delete on public.nn_week_plan to authenticated;
