@@ -1781,7 +1781,7 @@
   }
   window.addEventListener("hashchange", route);
 
-  // ---------------------------------------------------------------- body: weight + body fat (optional, stays on this phone)
+  // ---------------------------------------------------------------- body: weight + body fat (optional, private to the account)
   const KG_PER_LB = 0.45359237;
   const toUnit = (kg) => (state.body.unit === "kg" ? kg : kg / KG_PER_LB);
   const fromUnit = (v) => (state.body.unit === "kg" ? v : v * KG_PER_LB);
