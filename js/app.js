@@ -202,9 +202,20 @@
   function addToLog(log, d, id) { (log[d] ||= []); if (!log[d].includes(id)) log[d].push(id); }
 
   let state = loadState();
-  function save() {
+  // Fields that change without the person doing anything; they don't count as edits for the backup.
+  const VOLATILE = new Set(["sync", "savedAt", "h", "subs", "access", "ownerId"]);
+  function stateHash(st = state) {
+    const str = JSON.stringify(st, (k, v) => (VOLATILE.has(k) ? undefined : v));
+    let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+    return `${h >>> 0}:${str.length}`;
+  }
+  function persist() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
     catch (e) { console.error(e); showNotice("Your changes show now but couldn't be saved in this browser."); }
+  }
+  function save() {
+    const h = stateHash(); if (h !== state.h) { state.h = h; state.savedAt = new Date().toISOString(); }
+    persist(); queueBackup();
   }
 
   // ---------------------------------------------------------------- game engine
@@ -1148,7 +1159,7 @@
     const name = paid === "member" ? MEMBERSHIP.name : ADDONS.find((a) => a.id === paid)?.name || "Your purchase";
     openModal({ title: "Payment received!", viking: true, body: [`Unlocking ${name.toLowerCase()} on your account. Skål!`, "It usually takes a few seconds. You'll get a receipt by email."], onOpen: (v) => v?.cheer?.() });
     for (let i = 0; i < 8 && !owns(paid); i++) { await fetchEntitlements(); if (!owns(paid)) await new Promise((r) => setTimeout(r, 2500)); }
-    await checkTrainAccess();
+    await checkTrainAccess(); await checkAccess();
     if (!owns(paid)) showNotice("Still unlocking. Reload the page in a minute, or email us if it doesn't show up.");
   }
 
@@ -1403,7 +1414,7 @@
   let currentUser = null, currentDisplayName = "", hasJoined = false, pointsColumn = true;
   let claudeConversation = [], claudeSending = false;
 
-  function showNotice(message) { const n = $("notice"); n.textContent = message; n.hidden = false; clearTimeout(showNotice.t); showNotice.t = setTimeout(() => (n.hidden = true), 7000); }
+  function showNotice(message) { if (!$("gate").hidden) gateMsg(message); const n = $("notice"); n.textContent = message; n.hidden = false; clearTimeout(showNotice.t); showNotice.t = setTimeout(() => (n.hidden = true), 7000); }
   const setStatus = (m) => { $("leaderboard-status").textContent = m; };
 
   function updateAuthUI() {
@@ -1420,7 +1431,7 @@
   async function loadLeaderboard() {
     const season = yearOf(today());
     const v = await supabaseClient.rpc("get_leaderboard", { p_season: season });
-    if (!v.error) return drawLeaderboard(v.data.map((r) => ({ ...r, score: r.points })), "pts");
+    if (!v.error) return drawLeaderboard((v.data || []).map((r) => ({ ...r, score: r.points })), "pts");
     let res = await supabaseClient.from("streak_leaderboard").select(pointsColumn ? "user_id, display_name, streak_days, points, season" : "user_id, display_name, streak_days");
     if (res.error && pointsColumn) { pointsColumn = false; res = await supabaseClient.from("streak_leaderboard").select("user_id, display_name, streak_days"); }
     if (res.error) throw res.error;
@@ -1457,9 +1468,11 @@
     currentUser = user; hasJoined = Boolean(data);
     currentDisplayName = data?.display_name || user.user_metadata?.display_name?.trim() || "";
     updateAuthUI();
+    ACCESS.authReady = true; ACCESS.view = null; BACKUP.ready = true;
+    void syncBackup(); void checkAccess();
     void checkTrainAccess(); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
     setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
-    await loadLeaderboard();
+    try { await loadLeaderboard(); } catch (e) { console.warn("Leaderboard not loaded:", e?.message || e); }
     queueSync(0);
   }
 
@@ -1597,7 +1610,7 @@
     try {
       const { error } = await supabaseClient.auth.signOut();
       if (error) throw error;
-      currentUser = null; currentDisplayName = ""; hasJoined = false; clearChat(); updateAuthUI(); if (state.train) { state.train.access = { ok: false, checked: null }; state.train.coach = false; state.train.prog = null; builder.open = false; save(); renderTrain(); } state.subs = { list: [], checked: null }; save(); renderAddons();
+      currentUser = null; currentDisplayName = ""; hasJoined = false; clearChat(); updateAuthUI(); if (state.train) { state.train.access = { ok: false, checked: null }; state.train.coach = false; state.train.prog = null; builder.open = false; save(); renderTrain(); } state.subs = { list: [], checked: null }; state.access = null; clearTimeout(BACKUP.t); save(); renderAddons(); renderGate();
       setStatus("You're signed out."); $("leaderboard-list").replaceChildren(make("li", "", "Sign in to see the leaderboard.")); $("podium").hidden = true;
     } catch (e) { showNotice(`Could not sign out: ${e.message || "unexpected error"}`); }
   }
@@ -1612,12 +1625,14 @@
     $("leaderboard-join").addEventListener("click", joinLeaderboard);
     $("leaderboard-leave").addEventListener("click", leaveLeaderboard);
     $("leaderboard-signout").addEventListener("click", signOut);
+    initGate();
     try {
       const { data, error } = await supabaseClient.auth.getSession();
       if (error) throw error;
       if (data.session) await refreshSignedInUser(data.session.user);
       else { setStatus("Create an account to join the leaderboard and chat with your coach."); refreshChatStatus(); }
     } catch (e) { console.error(e); setStatus("Couldn't reach the leaderboard. You can keep tracking; it will sync later."); }
+    finally { ACCESS.authReady = true; renderGate(); }
   }
 
   async function claimReward(r) {
@@ -2656,14 +2671,161 @@
     $("b-w-close").addEventListener("click", () => { builder.day = null; builder.draft = null; renderBuilder(); });
   }
 
+  // ---------------------------------------------------------------- account gate: sign up, 7-day free trial, then membership
+  // Everyone needs an account. Members (paying, on trial, given access) and coaches get in; others see the trial screen.
+  var ACCESS = { authReady: false, view: null, mode: "up" };
+  const TRIAL_DAYS = 7;
+  const fresher = (iso, days) => Boolean(iso) && Date.now() - new Date(iso).getTime() < days * 864e5;
+  function gateMsg(m) { const el = $("gate-msg"); el.textContent = m || ""; el.hidden = !m; }
+  function gateView() {
+    if (!supabaseClient) return null;
+    const a = state.access;
+    if (!ACCESS.authReady) return a?.member && fresher(a.checked, 7) ? null : "loading";
+    if (!currentUser) return ACCESS.view === "check" ? "check" : "auth";
+    if (a && a.uid === currentUser.id) return a.member && fresher(a.checked, 7) ? null : a.member ? "loading" : "pay";
+    return "loading";
+  }
+  function renderGate() {
+    const v = gateView(), gate = $("gate");
+    gate.hidden = !v; document.body.classList.toggle("gated", Boolean(v));
+    if (!v) { gateMsg(""); return; }
+    for (const id of ["loading", "auth", "check", "pay"]) $(`gate-${id}`).hidden = v !== id;
+    const up = ACCESS.mode === "up", had = Boolean(state.access?.hadTrial);
+    $("gate-sub").textContent = v === "auth" ? (up ? `Create your account to start your ${TRIAL_DAYS}-day free trial.` : "Welcome back, Viking. Sign in to continue.")
+      : v === "pay" ? (had ? "Welcome back! Join again to pick up right where you left off." : "Last step: start your free week.") : "";
+    document.querySelectorAll("#gate-mode .opt").forEach((o) => o.classList.toggle("on", o.dataset.mode === ACCESS.mode));
+    $("gate-name-row").hidden = !up; $("gate-forgot").hidden = up;
+    $("gate-submit").textContent = up ? "Create my account" : "Sign in";
+    $("gate-password").autocomplete = up ? "new-password" : "current-password";
+    $("gate-trial").hidden = !CAN_BUY; $("gate-fine").hidden = !CAN_BUY; $("gate-native").hidden = CAN_BUY;
+    $("gate-trial").textContent = had ? `Join for $${MEMBERSHIP.price}/month` : `Start my ${TRIAL_DAYS}-day free trial`;
+    $("gate-fine").textContent = had ? "Billed monthly. Cancel anytime in the app."
+      : `$0 today. After ${TRIAL_DAYS} days it's $${MEMBERSHIP.price}/month until you cancel. Cancel anytime in the app before your trial ends and you won't be charged.`;
+  }
+  async function checkAccess() {
+    if (!supabaseClient || !currentUser) return renderGate();
+    const uid = currentUser.id;
+    const { data, error } = await supabaseClient.rpc("my_access");
+    if (currentUser?.id !== uid) return;
+    if (error) {
+      // Not set up on the server yet: don't lock anyone out.
+      if (error.code === "PGRST202" || /my_access/.test(error.message || "")) state.access = { uid, member: true, coach: false, hadTrial: false, checked: new Date().toISOString(), setup: false };
+      else if (!(state.access?.uid === uid && state.access.member)) gateMsg("Couldn't check your membership. Check your internet, then tap Check again.");
+      save(); return renderGate();
+    }
+    state.access = { uid, member: Boolean(data?.member), coach: Boolean(data?.coach), hadTrial: Boolean(data?.had_trial), checked: new Date().toISOString() };
+    save(); renderGate();
+  }
+  async function gateSubmit(e) {
+    e.preventDefault(); gateMsg("");
+    const up = ACCESS.mode === "up", name = $("gate-name").value.trim(), email = $("gate-email").value.trim(), password = $("gate-password").value;
+    if (!/^\S+@\S+\.\S+$/.test(email)) return gateMsg("Enter your email address.");
+    if (password.length < 8) return gateMsg("Your password needs at least 8 characters.");
+    if (up && !name) return gateMsg("Enter your first name.");
+    const btn = $("gate-submit"); btn.disabled = true;
+    try {
+      if (up) {
+        const { data, error } = await supabaseClient.auth.signUp({ email, password, options: { data: { display_name: name }, emailRedirectTo: location.origin + location.pathname } });
+        if (error) throw error;
+        if (data.session) await refreshSignedInUser(data.user);
+        else if (data.user && !data.user.identities?.length) { ACCESS.mode = "in"; renderGate(); gateMsg("That email already has an account. Sign in instead."); }
+        else { ACCESS.view = "check"; $("gate-check-email").textContent = email; renderGate(); }
+      } else {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        await refreshSignedInUser(data.user);
+      }
+    } catch (err) {
+      const m = err.message || "";
+      gateMsg(/confirm/i.test(m) ? "Confirm your email first: tap the link we sent you, then sign in."
+        : /invalid login/i.test(m) ? "That email and password don't match. Try again, or tap Forgot your password?"
+        : /already registered/i.test(m) ? "That email already has an account. Sign in instead."
+        : `Something went wrong: ${m || "please try again"}`);
+      if (/already registered/i.test(m)) { ACCESS.mode = "in"; renderGate(); }
+    } finally { btn.disabled = false; }
+  }
+  function askNewPassword() {
+    const f = make("input", "field"); f.type = "password"; f.minLength = 8; f.autocomplete = "new-password"; f.placeholder = "New password (8+ characters)";
+    openModal({ title: "Choose a new password", body: [f], actions: [{ label: "Save password", cls: "btn", run: async () => {
+      if (f.value.length < 8) { showNotice("Your password needs at least 8 characters."); return askNewPassword(); }
+      const { error } = await supabaseClient.auth.updateUser({ password: f.value });
+      showNotice(error ? `Couldn't change it: ${error.message}` : "Password changed. You're signed in.");
+    } }, { label: "Cancel", cls: "btn ghost" }] });
+  }
+  function initGate() {
+    $("gate-auth").addEventListener("submit", gateSubmit);
+    $("gate-mode").addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o) return; ACCESS.mode = o.dataset.mode; gateMsg(""); renderGate(); });
+    $("gate-forgot").addEventListener("click", async () => {
+      const email = $("gate-email").value.trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) return gateMsg("Type your email above first, then tap Forgot your password? again.");
+      const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+      gateMsg(error ? `Couldn't send it: ${error.message}` : `We sent a reset link to ${email}. Open it on this device.`);
+    });
+    $("gate-check-signin").addEventListener("click", () => { ACCESS.view = null; ACCESS.mode = "in"; renderGate(); $("gate-password").focus(); });
+    $("gate-trial").addEventListener("click", () => startCheckout("member"));
+    $("gate-recheck").addEventListener("click", async () => { gateMsg(""); await checkAccess(); await fetchEntitlements(); if (gateView() === "pay") gateMsg("No membership on this account yet. If you just paid, wait a minute and tap Check again."); });
+    $("gate-signout").addEventListener("click", signOut);
+    supabaseClient.auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") setTimeout(askNewPassword, 300); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && currentUser) { void syncBackup(); if (!fresher(state.access?.checked, 0.04)) void checkAccess(); } });
+  }
+
+  // ---------------------------------------------------------------- cloud backup: the whole tracker follows the account
+  var BACKUP = { ready: false, t: null, busy: false };
+  function queueBackup(delay = 4000) {
+    if (!BACKUP?.ready || !currentUser || state.ownerId !== currentUser.id) return;
+    clearTimeout(BACKUP.t); BACKUP.t = setTimeout(() => void syncBackup(), delay);
+  }
+  const loggedDays = (st) => Object.values(st?.log || {}).filter((v) => Array.isArray(v) && v.length).length;
+  async function syncBackup() {
+    if (!supabaseClient || !currentUser || BACKUP.busy) return;
+    BACKUP.busy = true;
+    try {
+      const uid = currentUser.id;
+      const { data: row, error } = await supabaseClient.from("nn_backups").select("data, updated_at").eq("user_id", uid).maybeSingle();
+      if (error) { console.warn("Backup check failed:", error.message); return; }
+      if (currentUser?.id !== uid) return;
+      const mine = state.ownerId === uid;
+      let action;
+      if (!row) action = state.ownerId && !mine ? "fresh" : "upload";
+      else if (!mine) action = state.ownerId == null && loggedDays(state) > loggedDays(row.data) ? "upload" : "restore";
+      else {
+        const localChanged = stateHash() !== state.sync?.hash, serverChanged = row.updated_at !== state.sync?.rev;
+        action = !serverChanged ? (localChanged ? "upload" : "none")
+          : !localChanged ? "restore" : (row.data?.savedAt || "") > (state.savedAt || "") ? "restore" : "upload";
+      }
+      if (action === "upload") return await uploadBackup(uid);
+      if (action === "restore" || action === "fresh") {
+        const next = action === "restore" ? row.data : freshState();
+        next.ownerId = uid; next.sync = action === "restore" ? { rev: row.updated_at, hash: null } : {}; next.access = state.access?.uid === uid ? state.access : null;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        try { sessionStorage.setItem("nn-restored", action); } catch { /* private mode */ }
+        location.reload();
+      }
+    } finally { BACKUP.busy = false; }
+  }
+  async function uploadBackup(uid) {
+    state.ownerId = uid;
+    const hash = stateHash(), data = JSON.parse(JSON.stringify(state));
+    delete data.sync; delete data.subs; delete data.access;
+    const r = await supabaseClient.from("nn_backups").upsert({ user_id: uid, data }, { onConflict: "user_id" }).select("updated_at").single();
+    if (r.error) { console.warn("Backup not saved:", r.error.message); return; }
+    state.sync = { rev: r.data.updated_at, hash }; persist();
+  }
+  try { if (sessionStorage.getItem("nn-restored") === "restore") { sessionStorage.removeItem("nn-restored"); setTimeout(() => say("Welcome back! Your progress is restored from your account."), 1500); } else sessionStorage.removeItem("nn-restored"); } catch { /* private mode */ }
+
   // ---------------------------------------------------------------- start
+  renderGate();
   initTrain();
   initPrograms();
   const frozeNow = autoFreeze();
   route();
   refresh();
   // Brand new: ask for the week and goals right away. After that they stick until changed.
-  if (!state.goalsChosen && !Object.keys(state.log).length) setTimeout(openGoals, 600);
+  if (!state.goalsChosen && !Object.keys(state.log).length) setTimeout(function goalsWhenReady() {
+    if (state.goalsChosen) return;
+    if (!$("gate").hidden || !$("modal").hidden) return setTimeout(goalsWhenReady, 1000);
+    openGoals();
+  }, 600);
   initChat();
   void initAccount();
 

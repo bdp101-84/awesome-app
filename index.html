@@ -554,6 +554,56 @@
   </main>
 
   <!-- celebration / info modal -->
+  <!-- sign-up / free trial gate -->
+  <div id="gate" class="gate" hidden>
+    <div class="gate-card" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+      <img class="gate-logo" src="icons/icon-192.png" alt="" width="84" height="84">
+      <h1 id="gate-title">Non Negotiables</h1>
+      <p class="gate-sub" id="gate-sub"></p>
+      <p class="gate-msg" id="gate-msg" role="status" hidden></p>
+
+      <div id="gate-loading" hidden><p class="sub">One moment...</p></div>
+
+      <form id="gate-auth" hidden novalidate>
+        <div class="seg gate-tabs" id="gate-mode">
+          <button type="button" class="opt on" data-mode="up">Create account</button>
+          <button type="button" class="opt" data-mode="in">Sign in</button>
+        </div>
+        <div id="gate-name-row">
+          <label class="lbl" for="gate-name">First name</label>
+          <input id="gate-name" class="field" maxlength="32" autocomplete="given-name" placeholder="Ragnar">
+        </div>
+        <label class="lbl" for="gate-email">Email</label>
+        <input id="gate-email" class="field" type="email" autocomplete="email" placeholder="you@example.com">
+        <label class="lbl" for="gate-password">Password</label>
+        <input id="gate-password" class="field" type="password" minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
+        <button id="gate-submit" type="submit" class="btn gate-go">Create my account</button>
+        <button id="gate-forgot" type="button" class="link-btn" hidden>Forgot your password?</button>
+      </form>
+
+      <div id="gate-check" hidden>
+        <p class="gate-big">📬 Check your email</p>
+        <p class="sub">We sent a link to <b id="gate-check-email"></b>. Tap it to confirm your account, then come back and sign in.</p>
+        <button id="gate-check-signin" type="button" class="btn gate-go">I confirmed it, sign me in</button>
+      </div>
+
+      <div id="gate-pay" hidden>
+        <ul class="gate-list">
+          <li>Daily non-negotiables, streaks and badges</li>
+          <li>Your Viking coach, check-ins and the leaderboard</li>
+          <li>Everything backed up to your account</li>
+        </ul>
+        <button id="gate-trial" type="button" class="btn gold gate-go">Start my 7-day free trial</button>
+        <p class="gate-fine" id="gate-fine"></p>
+        <p class="gate-native" id="gate-native" hidden>Membership sign-up is coming to the iPhone app soon. Already a member? Make sure you're signed in with the same email, then tap <b>Check again</b>.</p>
+        <div class="gate-row">
+          <button id="gate-recheck" type="button" class="link-btn">Check again</button>
+          <button id="gate-signout" type="button" class="link-btn">Sign out</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="modal" class="modal" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div id="modal-art" class="modal-art"></div>

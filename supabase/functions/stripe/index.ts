@@ -15,6 +15,7 @@ const PRODUCTS: Record<string, { name: string; cents: number }> = {
   "bundle": { name: "The full Viking bundle", cents: 20000 }
 };
 const ACTIVE = new Set(["active", "trialing", "past_due"]);
+const TRIAL_DAYS = 7;
 const GRACE_MS = 2 * 864e5; // keep access 2 days past the renewal date while Stripe retries a card
 
 const env = (k: string) => Deno.env.get(k) || "";
@@ -171,13 +172,20 @@ async function handleApp(req: Request, origin: string) {
     if (!p.length) return json({ error: "That code isn't valid." }, 400, origin);
     cents = Number(p[0].price_cents);
   }
+  // Membership: 7 days free the first time, card taken now, then monthly. One trial per account.
+  let trial: Record<string, unknown> | undefined;
+  if (product === "member") {
+    const before = await dbRows(`nn_entitlements?user_id=eq.${user.id}&product=eq.member&stripe_subscription_id=not.is.null&select=product`);
+    if (!before.length) trial = { trial_period_days: TRIAL_DAYS, trial_settings: { end_behavior: { missing_payment_method: "cancel" } } };
+  }
   const meta = { user_id: user.id, product, promo };
   const session = await stripe("POST", "checkout/sessions", {
+    payment_method_collection: "always",
     mode: "subscription",
     customer: await customerFor(user),
     client_reference_id: user.id,
     line_items: { 0: { quantity: 1, price_data: { currency: "usd", unit_amount: cents, recurring: { interval: "month" }, product_data: { name: promo ? `${item.name} (${promo})` : item.name } } } },
-    subscription_data: { metadata: meta },
+    subscription_data: { metadata: meta, ...(trial || {}) },
     metadata: meta,
     success_url: `${back}?paid=${encodeURIComponent(product)}`,
     cancel_url: `${back}?checkout=cancelled`

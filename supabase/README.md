@@ -46,3 +46,12 @@ The website sells the membership and add-ons through Stripe Checkout. The `strip
 5. In Stripe → Settings → Billing → Customer portal, save the settings once so members can cancel and update cards.
 
 Never put a Stripe secret key or webhook secret in `index.html` or GitHub.
+
+# Accounts, free trial and cloud backup
+
+Everyone signs up before using the app. New members start a 7-day free trial in Stripe Checkout (card taken now, $9.99/month after, one trial per account); coaches and members given access by hand skip it. The whole tracker is backed up to `nn_backups`, readable only by its owner.
+
+1. Run [`supabase-membership.sql`](../supabase-membership.sql) in the SQL Editor (after `supabase-stripe.sql`).
+2. Redeploy the `stripe` Edge Function with the latest `supabase/functions/stripe/index.ts`.
+3. In Authentication → URL Configuration, set the Site URL to the app's address so confirmation and password-reset emails open the app.
+4. Optional: in Stripe → Settings → Billing → Subscriptions and emails, turn on the reminder email before a free trial ends.

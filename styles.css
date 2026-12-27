@@ -595,3 +595,24 @@ details.more summary { cursor: pointer; font-weight: 900; color: var(--ink-2); }
 .video-wrap { display: grid; gap: 8px; justify-items: start; }
 .video-frame { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; }
 .b-lab { font-size: 12px; font-weight: 900; color: var(--muted); margin-bottom: -4px; }
+
+/* sign-up / free trial gate */
+.gate { position: fixed; inset: 0; z-index: 78; overflow-y: auto; background: radial-gradient(circle at 50% 0, #fff4e6, var(--bg) 60%); padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); display: grid; place-items: center; }
+body.gated { overflow: hidden; }
+.gate-card { width: 100%; max-width: 420px; background: var(--card); border: 2px solid var(--line); border-radius: 28px; box-shadow: 0 4px 0 var(--line); padding: 26px 22px; text-align: center; }
+.gate-logo { display: block; margin: 0 auto 8px; border-radius: 22px; }
+.gate-card h1 { font-size: 28px; }
+.gate-sub { color: var(--ink-2); font-weight: 800; margin-top: 6px; }
+.gate-msg { margin-top: 12px; border-radius: 14px; padding: 10px 12px; font-weight: 800; background: #fff6e0; border: 2px solid #ffe2a1; color: #7a5200; text-align: left; }
+.gate-card form, .gate-card #gate-check, .gate-card #gate-pay { text-align: left; margin-top: 16px; }
+.gate-card .lbl { display: block; margin-top: 10px; }
+.gate-card .field { width: 100%; }
+.gate-tabs { justify-content: center; }
+.gate-go { width: 100%; margin-top: 16px; }
+.gate-card #gate-forgot { display: block; margin: 8px auto 0; }
+.gate-big { font-size: 20px; font-weight: 900; margin-bottom: 6px; }
+.gate-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-weight: 800; color: var(--ink-2); }
+.gate-list li::before { content: "✓"; color: var(--moss-d); font-weight: 900; margin-right: 8px; }
+.gate-fine { font-size: 13px; color: var(--muted); font-weight: 700; margin-top: 10px; text-align: center; }
+.gate-native { margin-top: 12px; font-weight: 800; color: var(--ink-2); }
+.gate-row { display: flex; justify-content: center; gap: 12px; margin-top: 10px; }
