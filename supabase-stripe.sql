@@ -31,3 +31,8 @@ grant execute on function public.my_entitlements() to authenticated;
 
 -- For you (the coach): who is paying for what. Run this line any time:
 --   select u.email, e.product, e.active_until, e.note from nn_entitlements e join auth.users u on u.id = e.user_id order by e.created_at desc;
+
+-- The payment server (stripe Edge Function) needs these tables.
+grant select, insert, update, delete on public.nn_entitlements to service_role;
+grant select, insert, update, delete on public.nn_stripe_customers to service_role;
+grant select on public.nn_promo_codes to service_role;

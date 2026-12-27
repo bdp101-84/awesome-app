@@ -2765,6 +2765,19 @@
     $("gate-trial").addEventListener("click", () => startCheckout("member"));
     $("gate-recheck").addEventListener("click", async () => { gateMsg(""); await checkAccess(); await fetchEntitlements(); if (gateView() === "pay") gateMsg("No membership on this account yet. If you just paid, wait a minute and tap Check again."); });
     $("gate-signout").addEventListener("click", signOut);
+    $("gate-code-open").addEventListener("click", () => { $("gate-code-form").hidden = false; $("gate-code-open").hidden = true; $("gate-code").focus(); });
+    $("gate-code-form").addEventListener("submit", async (e) => {
+      e.preventDefault(); gateMsg("");
+      const code = $("gate-code").value.trim().toUpperCase();
+      if (!code) return gateMsg("Type your code first.");
+      const btn = e.submitter || $("gate-code-form").querySelector("button"); btn.disabled = true;
+      try {
+        const { data, error } = await supabaseClient.rpc("redeem_free_code", { p_code: code });
+        if (error || !data?.ok) return gateMsg(data?.error || "Couldn't check that code. Try again in a minute.");
+        await checkAccess(); void fetchEntitlements();
+        showNotice(data.days ? `Code accepted! You're in free for ${data.days} days. Skål!` : "Code accepted! You're in. Skål!");
+      } finally { btn.disabled = false; }
+    });
     supabaseClient.auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") setTimeout(askNewPassword, 300); });
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && currentUser) { void syncBackup(); if (!fresher(state.access?.checked, 0.04)) void checkAccess(); } });
   }

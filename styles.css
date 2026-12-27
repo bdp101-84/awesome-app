@@ -616,3 +616,6 @@ body.gated { overflow: hidden; }
 .gate-fine { font-size: 13px; color: var(--muted); font-weight: 700; margin-top: 10px; text-align: center; }
 .gate-native { margin-top: 12px; font-weight: 800; color: var(--ink-2); }
 .gate-row { display: flex; justify-content: center; gap: 12px; margin-top: 10px; }
+.gate-card .gate-code-open { display: block; margin: 10px auto 0; }
+.gate-code { display: flex; gap: 8px; margin-top: 10px; }
+.gate-code .field { flex: 1; text-transform: uppercase; }
