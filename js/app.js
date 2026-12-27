@@ -2914,6 +2914,7 @@
     $("health-box").hidden = false;
     const h = HEALTH();
     $("health-connect").textContent = h.on ? "Sync now" : "Connect";
+    $("health-card").hidden = h.on || Boolean(h.hideCard);
     $("health-status").textContent = h.on ? (h.last ? `Connected. Last synced ${new Date(h.last).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.` : "Connected.") : "Connect Garmin, MyFitnessPal, Apple Watch and more.";
   }
   async function connectHealth() {
@@ -2977,7 +2978,21 @@
     finally { syncHealth.busy = false; }
     return done.length ? `Added: ${done.join(", ")}.` : "";
   }
+  // Invite people to connect once (after the tour), plus a card on Today until they connect or hide it.
+  function promptHealth() {
+    const h = HEALTH();
+    if (!HK || h.on || h.asked) return;
+    if (!state.goalsChosen || !state.tourDone || TOUR_STATE.on || !$("gate").hidden || !$("modal").hidden || !$("settings").hidden) return setTimeout(promptHealth, 1500);
+    h.asked = true; save();
+    openModal({ title: "Connect Apple Health? ❤️", viking: true,
+      body: ["Let your other apps do the work. Once connected:", "✅ Garmin or Apple Watch workouts check off Be active", "💧 64 oz of water in MyFitnessPal checks off Drink water",
+        "🧘 Mindful minutes count toward Meditate", "⚖️ Weigh-ins fill in your Body tab", "You choose exactly what to share. It stays private to your account."],
+      actions: [{ label: "Connect Apple Health", cls: "btn", run: () => void connectHealth() }, { label: "Not now", cls: "btn ghost", run: () => showNotice("No problem. Connect anytime from the card on Today or in Settings.") }] });
+  }
   if (HK) {
+    $("health-card-btn").addEventListener("click", () => void connectHealth());
+    $("health-card-x").addEventListener("click", () => { HEALTH().hideCard = true; save(); renderHealth(); showNotice("Hidden. You can still connect Apple Health in Settings."); });
+    setTimeout(promptHealth, 4000);
     $("health-connect").addEventListener("click", async () => {
       if (!HEALTH().on) return connectHealth();
       const got = await syncHealth(true); $("settings").hidden = true;
