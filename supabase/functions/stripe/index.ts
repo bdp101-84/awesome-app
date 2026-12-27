@@ -148,6 +148,21 @@ async function handleApp(req: Request, origin: string) {
   if (!user) return json({ error: "Sign in first." }, 401, origin);
   let body: Record<string, unknown>;
   try { body = JSON.parse((await req.text()).slice(0, 4000)); } catch { return json({ error: "Bad request." }, 400, origin); }
+  // Delete my account (Apple requires this): stop any Stripe subscriptions so nobody is billed again,
+  // then delete the sign-in. All their app data is removed with it (every table cascades on delete).
+  if (body.action === "delete_account") {
+    if ((await dbRows(`nn_coaches?user_id=eq.${user.id}&select=user_id`))[0]) return json({ error: "The coach account can't be deleted from the app." }, 403, origin);
+    const rows = await dbRows(`nn_stripe_customers?user_id=eq.${user.id}&select=customer_id`);
+    for (const row of rows) {
+      const list = await stripe("GET", `subscriptions?customer=${encodeURIComponent(String(row.customer_id))}&status=all&limit=100`);
+      for (const sub of list?.data || []) if (ACTIVE.has(sub.status) || sub.status === "incomplete" || sub.status === "unpaid") await stripe("DELETE", `subscriptions/${sub.id}`);
+    }
+    const key = supabaseKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
+    const r = await fetch(`${env("SUPABASE_URL")}/auth/v1/admin/users/${user.id}`, { method: "DELETE", headers: { apikey: key, ...(key.startsWith("sb_") ? {} : { Authorization: `Bearer ${key}` }) } });
+    if (!r.ok) { console.error("delete user", r.status, await r.text()); return json({ error: "Couldn't delete the account. Try again in a minute." }, 500, origin); }
+    return json({ deleted: true }, 200, origin);
+  }
+
   const back = safeReturn(body.return_url);
   if (!back) return json({ error: "Bad return address." }, 400, origin);
 
@@ -209,7 +224,9 @@ export async function handler(req: Request) {
     return handleWebhook(req);
   }
   const origin = req.headers.get("origin") || "";
-  if (!origins().includes(origin)) return json({ error: "This app origin is not allowed." }, 403);
+  // The iPhone app runs at capacitor://localhost and the Android app at https://localhost. They can't buy here
+  // (checkout needs a website return address), but they can sync and delete the account.
+  if (!origins().includes(origin) && !["capacitor://localhost", "https://localhost"].includes(origin)) return json({ error: "This app origin is not allowed." }, 403);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405, origin);
   try { return await handleApp(req, origin); }

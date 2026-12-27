@@ -22,7 +22,7 @@
   ];
   const REQUIRED_IDS = REQUIRED_HABITS.map((h) => h.id);
   // Personal goals for some non-negotiables. A goal locks for 99 successful days (with 3 days to change your mind).
-  const LEVEL_NAMES = { advanced: "Advanced", intermediate: "Intermediate", beginner: "Beginner", slacker: "Slacker rising", bruh: "Bruhhhh really" };
+  const LEVEL_NAMES = { advanced: "Advanced", intermediate: "Intermediate", beginner: "Beginner", slacker: "Slacker rising", bruh: "Bruhhhh Really (wake up my bro Samer)" };
   const GOALS = {
     "required-wake-up-early": { kind: "wake", levels: { advanced: "04:00", intermediate: "05:00", beginner: "06:00", slacker: "08:00", bruh: "09:00" }, blurb: { beginner: "Still crushing it", slacker: "Hey, you're up. That counts.", bruh: "Bruhhhh. Really? Fine, it still counts." } },
     "required-read": { kind: "timer", levels: { advanced: 20, intermediate: 15, beginner: 10 }, styles: ["Read", "Audiobook", "Podcast"], title: "Read, audiobook or podcast" },
@@ -1636,6 +1636,26 @@
       await refreshSignedInUser(data.user);
     } catch (e) { showNotice(`Could not sign in: ${e.message || "unexpected error"}`); }
   }
+  // Delete my account (required by Apple): cancels any subscription and erases the account and all its data.
+  function askDeleteAccount() {
+    if (!supabaseClient || !currentUser) return showNotice("Sign in first.");
+    const lbl = make("label", "lbl", 'Type DELETE to confirm'); lbl.htmlFor = "delete-confirm";
+    const inp = make("input", "field"); inp.id = "delete-confirm"; inp.autocomplete = "off"; inp.autocapitalize = "characters";
+    openModal({ title: "Delete your account?", body: [
+      "This permanently erases your account: habits, streaks, points, rewards, weigh-ins, backups and chat history. It can't be undone.",
+      "Any membership is cancelled right away, so you won't be charged again.", lbl, inp],
+      actions: [{ label: "Delete forever", cls: "btn danger", run: async () => {
+        if (inp.value.trim().toUpperCase() !== "DELETE") { showNotice("Not deleted. Type DELETE exactly to confirm."); return; }
+        if (askDeleteAccount.busy) return; askDeleteAccount.busy = true; say("Deleting your account...");
+        try {
+          const r = await payRequest({ action: "delete_account" });
+          if (!r.deleted) { showNotice(r.error || "Couldn't delete the account. Try again in a minute."); return; }
+          await supabaseClient.auth.signOut().catch(() => {});
+          localStorage.removeItem(STORAGE_KEY);
+          openModal({ title: "Account deleted", body: ["Your account and data are gone. Thanks for training with us. Skål! 🛡️"], actions: [{ label: "OK", cls: "btn", run: () => location.reload() }] });
+        } finally { askDeleteAccount.busy = false; }
+      } }, { label: "Keep my account", cls: "btn ghost" }] });
+  }
   async function signOut() {
     try {
       const { error } = await supabaseClient.auth.signOut();
@@ -1655,6 +1675,7 @@
     $("leaderboard-join").addEventListener("click", joinLeaderboard);
     $("leaderboard-leave").addEventListener("click", leaveLeaderboard);
     $("leaderboard-signout").addEventListener("click", signOut);
+    $("delete-account").addEventListener("click", askDeleteAccount);
     initGate();
     try {
       const { data, error } = await supabaseClient.auth.getSession();
@@ -2823,6 +2844,7 @@
     $("gate-trial").addEventListener("click", () => startCheckout("member"));
     $("gate-recheck").addEventListener("click", async () => { gateMsg(""); await syncFromStripe(); await checkAccess(); await fetchEntitlements(); if (gateView() === "pay") gateMsg("No membership on this account yet. If you just paid, wait a minute and tap Check again."); });
     $("gate-signout").addEventListener("click", signOut);
+    $("gate-delete").addEventListener("click", askDeleteAccount);
     $("gate-code-open").addEventListener("click", () => { $("gate-code-form").hidden = false; $("gate-code-open").hidden = true; $("gate-code").focus(); });
     $("gate-code-form").addEventListener("submit", async (e) => {
       e.preventDefault(); gateMsg("");

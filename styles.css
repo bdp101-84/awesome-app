@@ -645,3 +645,7 @@ body.touring { overflow: hidden; }
 .health-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 2px solid var(--line); }
 .health-box .sub { display: block; margin-top: 2px; }
 .health-card { border-color: #ffc9d2; background: #fff5f7; }
+.danger-link { display: block; margin-top: 14px; color: #c0392b; font-size: 13px; }
+.gate-legal, .legal-links { text-align: center; font-size: 12px; margin-top: 10px; }
+.gate-legal a, .legal-links a { color: var(--ink-2); }
+.btn.danger { --c: #e74c3c; --cd: #b03a2e; }
