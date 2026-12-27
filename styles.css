@@ -641,3 +641,6 @@ body.touring { overflow: hidden; }
 .shout-wall li .icon { color: var(--ember); flex: none; }
 .shout-wall li small { margin-left: auto; }
 .reward.shout { border-color: #ffd0a8; background: #fff8f1; }
+
+.health-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 2px solid var(--line); }
+.health-box .sub { display: block; margin-top: 2px; }

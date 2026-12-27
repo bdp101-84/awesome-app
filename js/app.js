@@ -205,7 +205,7 @@
 
   let state = loadState();
   // Fields that change without the person doing anything; they don't count as edits for the backup.
-  const VOLATILE = new Set(["sync", "savedAt", "h", "subs", "access", "ownerId", "rewardBal"]);
+  const VOLATILE = new Set(["sync", "savedAt", "h", "subs", "access", "ownerId", "rewardBal", "health"]);
   function stateHash(st = state) {
     const str = JSON.stringify(st, (k, v) => (VOLATILE.has(k) ? undefined : v));
     let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
@@ -822,7 +822,7 @@
     const min = make("input", "field"); min.id = "activity-min"; min.type = "number"; min.min = "1"; min.max = "600"; min.value = "30"; min.inputMode = "numeric";
     openModal({
       title: "Log your activity", art: svgIcon(QUEST_ICONS.run),
-      body: [chips, lbl, min, make("p", "small-note", "Coming with the App Store version: pull workouts straight from Apple Health.")],
+      body: [chips, lbl, min, make("p", "small-note", HK ? "Tip: connect Apple Health in Settings and workouts from Garmin or Apple Watch check this off for you." : "In the iPhone app, workouts from Apple Health (Garmin, Apple Watch) check this off for you.")],
       actions: [{ label: "Log it", cls: "btn moss", run: () => {
         const m = Math.max(1, Math.min(600, Math.round(Number(min.value) || 0)));
         (state.activity[today()] ||= []).push({ type, min: m }); save();
@@ -1913,6 +1913,7 @@
     const before = new Set(bodyWins().map((x) => x.id));
     const existing = state.body.entries.find((e) => e.d === d);
     const entry = existing || { d };
+    delete entry.hk; // typed in by hand: Apple Health won't overwrite it
     if (w !== null) entry.kg = +fromUnit(w).toFixed(2);
     if (f !== null) entry.bf = Math.round(f * 10) / 10;
     if (!existing) state.body.entries.push(entry);
@@ -2876,7 +2877,7 @@
   async function uploadBackup(uid) {
     state.ownerId = uid;
     const hash = stateHash(), data = JSON.parse(JSON.stringify(state));
-    delete data.sync; delete data.subs; delete data.access;
+    delete data.sync; delete data.subs; delete data.access; delete data.health;
     const r = await supabaseClient.from("nn_backups").upsert({ user_id: uid, data }, { onConflict: "user_id" }).select("updated_at").single();
     if (r.error) { console.warn("Backup not saved:", r.error.message); return; }
     state.sync = { rev: r.data.updated_at, hash }; persist();
@@ -2896,6 +2897,96 @@
     if (!$("gate").hidden || !$("modal").hidden) return setTimeout(goalsWhenReady, 1000);
     openGoals();
   }, 600);
+  // ---------------------------------------------------------------- Apple Health (iPhone app only)
+  // Reads what Garmin, MyFitnessPal, Apple Watch, smart scales etc. already send to Apple Health, and checks off habits for you:
+  // a workout -> Be active, 64 oz of water -> Drink water, mindful minutes -> Meditate, weigh-ins -> Body tab. Never unchecks anything.
+  const HEALTH_READ = ["workouts", "dietaryWater", "mindfulness", "weight", "bodyFat"];
+  const WATER_GOAL_L = 64 * 0.0295735; // 64 fl oz
+  const HK_TYPES = { running: "Run", runningTreadmill: "Run", walking: "Walk", hiking: "Hike", cycling: "Bike", bikingStationary: "Bike", swimming: "Swim", swimmingPool: "Swim", swimmingOpenWater: "Swim",
+    yoga: "Yoga", traditionalStrengthTraining: "Gym", functionalStrengthTraining: "Gym", strengthTraining: "Gym", weightlifting: "Gym", crossTraining: "Gym", highIntensityIntervalTraining: "Gym", rowing: "Gym", rowingMachine: "Gym", elliptical: "Gym",
+    basketball: "Sports", soccer: "Sports", tennis: "Sports", pickleball: "Sports", golf: "Sports", baseball: "Sports", volleyball: "Sports", hockey: "Sports" };
+  const HK = window.Capacitor?.isNativePlatform?.() && window.Capacitor.getPlatform?.() === "ios" && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin("Health") : null;
+  const HEALTH = () => (state.health ||= { on: false, seen: [], last: null });
+  const dayStart = (d) => { const [Y, M, D] = d.split("-").map(Number); return new Date(Y, M - 1, D); };
+  const localKey = (iso) => { const x = new Date(iso); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+  function renderHealth() {
+    if (!HK) return;
+    $("health-box").hidden = false;
+    const h = HEALTH();
+    $("health-connect").textContent = h.on ? "Sync now" : "Connect";
+    $("health-status").textContent = h.on ? (h.last ? `Connected. Last synced ${new Date(h.last).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.` : "Connected.") : "Connect Garmin, MyFitnessPal, Apple Watch and more.";
+  }
+  async function connectHealth() {
+    try {
+      const a = await HK.isAvailable();
+      if (!a.available) return showNotice("Apple Health isn't available on this device.");
+      await HK.requestAuthorization({ read: HEALTH_READ });
+      HEALTH().on = true; save(); renderHealth();
+      const got = await syncHealth(true);
+      $("settings").hidden = true;
+      openModal({ title: "Apple Health connected! ❤️", viking: true, body: [
+        "From now on, every time you open the app:",
+        "✅ A workout from Garmin, Apple Watch and others checks off Be active", "💧 64 oz of water logged in MyFitnessPal checks off Drink water",
+        "🧘 Mindful minutes count toward Meditate", "⚖️ Weigh-ins fill in your Body tab",
+        got ? got : "Nothing to add yet today. Go get after it!",
+        "Not seeing something? In the Health app, tap your picture → Apps → Non Negotiables and turn everything on."] });
+    } catch (e) { console.warn(e); showNotice("Couldn't connect to Apple Health. Try again, or check the Health app's settings."); }
+  }
+  async function syncHealth(quiet = false) {
+    if (!HK || !HEALTH().on || syncHealth.busy) return "";
+    syncHealth.busy = true;
+    const done = [];
+    try {
+      const t = today(), from = dayStart(t).toISOString(), to = new Date().toISOString(), h = HEALTH();
+      // Workouts today -> Be active
+      const w = await HK.queryWorkouts({ startDate: from, endDate: to, limit: 50 }).catch(() => ({ workouts: [] }));
+      for (const x of w.workouts || []) {
+        const id = x.platformId || `${x.startDate}|${x.workoutType}`, min = Math.round((x.duration || 0) / 60);
+        if (h.seen.includes(id) || min < 1 || localKey(x.startDate) !== t) continue;
+        h.seen.push(id);
+        (state.activity[t] ||= []).push({ type: HK_TYPES[x.workoutType] || "Other", min, source: x.sourceName || "Apple Health" });
+        done.push(`${HK_TYPES[x.workoutType] || "Workout"} · ${min} min${x.sourceName ? ` from ${x.sourceName}` : ""}`);
+      }
+      h.seen = h.seen.slice(-200);
+      const habits = [];
+      if ((state.activity[t] || []).some((a) => a.source) && !isDone(t, "required-be-active")) habits.push("required-be-active");
+      // Water today -> Drink water
+      const water = await HK.queryAggregated({ dataType: "dietaryWater", startDate: from, endDate: to, bucket: "day", aggregation: "sum" }).catch(() => null);
+      const litres = (water?.samples || []).reduce((n, s) => n + (Number(s.value) || 0), 0);
+      if (litres >= WATER_GOAL_L && !isDone(t, "required-drink-water")) { habits.push("required-drink-water"); done.push(`${Math.round(litres / 0.0295735)} oz of water`); }
+      // Mindful minutes today -> Meditate
+      const mind = await HK.readSamples({ dataType: "mindfulness", startDate: from, endDate: to, limit: 100 }).catch(() => ({ samples: [] }));
+      const mins = (mind.samples || []).reduce((n, s) => n + (Number(s.value) || 0), 0);
+      if (mins >= (goalOf("required-meditate").value || 5) && !isDone(t, "required-meditate")) { habits.push("required-meditate"); done.push(`${Math.round(mins)} mindful minutes`); }
+      // Weigh-ins (last 60 days) -> Body tab, without overwriting anything typed in
+      const since = new Date(Date.now() - 60 * 864e5).toISOString();
+      const [wt, bf] = await Promise.all([
+        HK.readSamples({ dataType: "weight", startDate: since, endDate: to, limit: 200 }).catch(() => ({ samples: [] })),
+        HK.readSamples({ dataType: "bodyFat", startDate: since, endDate: to, limit: 200 }).catch(() => ({ samples: [] }))]);
+      let added = 0;
+      const entryFor = (d) => { let e = state.body.entries.find((x) => x.d === d); if (!e) { e = { d, hk: true }; state.body.entries.push(e); } return e; };
+      for (const s of wt.samples || []) { const d = localKey(s.startDate), e = state.body.entries.find((x) => x.d === d); if (e?.kg && !e.hk) continue; const kg = +Number(s.value).toFixed(2); if (kg > 20 && kg < 400 && entryFor(d).kg !== kg) { entryFor(d).kg = kg; added++; } }
+      for (const s of bf.samples || []) { const d = localKey(s.startDate), e = state.body.entries.find((x) => x.d === d); if (e?.bf && !e.hk) continue; let v = Number(s.value); if (v <= 1) v *= 100; v = Math.round(v * 10) / 10; if (v >= 2 && v <= 70 && entryFor(d).bf !== v) { entryFor(d).bf = v; added++; } }
+      if (added) done.push(`${plural(added, "weigh-in")} on your Body tab`);
+      h.last = new Date().toISOString(); save();
+      for (const id of habits) toggleHabit(id, document.querySelector(`.quest[data-id="${id}"]`) || document.body);
+      if (!habits.length) refresh();
+      renderHealth();
+      if (done.length && !quiet) showNotice(`From Apple Health: ${done.join(", ")}.`);
+    } catch (e) { console.warn("Apple Health sync failed:", e); }
+    finally { syncHealth.busy = false; }
+    return done.length ? `Added: ${done.join(", ")}.` : "";
+  }
+  if (HK) {
+    $("health-connect").addEventListener("click", async () => {
+      if (!HEALTH().on) return connectHealth();
+      const got = await syncHealth(true); $("settings").hidden = true;
+      showNotice(got ? `From Apple Health: ${got.replace(/^Added: /, "")}` : "Apple Health is synced. Nothing new since last time.");
+    });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void syncHealth(); });
+    renderHealth(); setTimeout(() => void syncHealth(), 2500);
+  }
+
   // ---------------------------------------------------------------- first-time walkthrough: the Viking shows each tab
   const TOUR = [
     { view: "today", sel: [], title: "Welcome, Viking! ⚔️", text: "Let me show you around. It takes about a minute. You can skip anytime and replay it from Settings (the gear, top right)." },
@@ -2918,6 +3009,7 @@
     { view: "ranks", sel: ["#leaderboard-list", "#view-ranks .panel"], title: "Ranks: the leaderboard", text: "Compete with other Vikings for the year-end grand prize. Others only see your display name, points and streak. Never your weight or notes." },
     { view: "coach", sel: ["#claude-chat-heading", "#view-coach .panel"], title: "Your Viking coach", text: "Stuck? Ask for motivation, a plan or help with a habit. Only what you type is sent." },
     { view: "today", sel: ["#open-settings"], title: "Settings", text: "Turn on reminders, choose which days are required and replay this tour anytime." },
+    { view: "today", if: () => Boolean(HK), sel: ["#open-settings"], title: "Connect Apple Health ❤️", text: "In Settings, connect Apple Health so workouts from Garmin or Apple Watch, water from MyFitnessPal and your weigh-ins check off habits for you." },
     { view: "today", sel: ["#viking-stage"], title: "You're ready. Skål! 🍻", text: "Tap your Viking anytime for a dose of wisdom. Now go knock out today's non-negotiables!" }
   ];
   const TOUR_STATE = { i: 0, on: false, steps: TOUR };

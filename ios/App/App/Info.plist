@@ -20,6 +20,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Non Negotiables reads your workouts, water, mindful minutes, weight and body fat from Apple Health (including Garmin and MyFitnessPal) to check off your habits and fill in your Body tab. It stays private to your account.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Non Negotiables doesn't write to Apple Health. This is required by Apple when reading health data.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
