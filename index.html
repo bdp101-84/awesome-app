@@ -102,6 +102,17 @@
           <a class="btn small" href="#nn-heading">Finish now</a>
         </div>
 
+        <section id="challenge-card" class="challenge-card" hidden aria-live="polite">
+          <div class="ch-top">
+            <div class="ch-text"><span class="ch-kicker" id="ch-kicker"></span><b id="ch-title"></b><span id="ch-sub"></span></div>
+            <div class="ch-btns">
+              <button class="btn small gold" id="ch-join" type="button" hidden>Join the challenge</button>
+              <button class="btn small ghost" id="ch-share" type="button" hidden>📸 Share my day</button>
+            </div>
+          </div>
+          <div class="ch-dots" id="ch-dots" aria-hidden="true" hidden></div>
+        </section>
+
         <div class="grid-2">
           <section class="panel" aria-labelledby="nn-heading">
             <div class="panel-head">
@@ -475,7 +486,11 @@
       <div class="grid-2">
         <section class="panel" aria-labelledby="leaderboard-heading">
           <h2 id="leaderboard-heading">Leaderboard</h2>
-          <p class="sub" style="margin:4px 0 10px">Ranked by verified points this season. Check-ins count while you're signed in.</p>
+          <div class="seg board-mode" id="board-mode" hidden>
+            <button type="button" class="opt on" data-mode="season">Season</button>
+            <button type="button" class="opt" data-mode="challenge">Challenge</button>
+          </div>
+          <p class="sub" id="board-note" style="margin:4px 0 10px">Ranked by verified points this season. Check-ins count while you're signed in.</p>
           <div id="leaderboard-config-warning" class="notice" hidden></div>
           <div id="podium" class="podium" hidden></div>
           <ol id="leaderboard-list" class="ranks" aria-label="Rankings">

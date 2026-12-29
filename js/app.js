@@ -639,6 +639,13 @@
       li.append(art, info, action); ms.append(li);
     }
     const bg = $("badges"); bg.replaceChildren();
+    for (const cb of state.challengeBadges || []) {
+      const info = challengeInfo(cb.id), btn = make("button", "badge earned"); btn.type = "button";
+      btn.innerHTML = FINISHER_ART;
+      btn.append(make("b", "", `${info.month} Finisher`), make("span", "", `Earned ${fmtDay(cb.on)}`));
+      btn.addEventListener("click", () => openModal({ title: `${info.month} Finisher`, art: FINISHER_ART, body: `You finished all ${CHALLENGE_DAYS} days of the ${info.name}. Skål!` }));
+      bg.append(btn);
+    }
     BADGES.forEach((b, i) => {
       const earned = G.best >= b.days;
       const btn = make("button", `badge ${earned ? "earned" : "locked"}`); btn.type = "button";
@@ -657,9 +664,172 @@
     [[days, "days"], [hrs, "hours"], [mins, "mins"]].forEach(([n, l]) => { const d = make("div"); d.append(make("b", "", n), make("span", "", l)); c.append(d); });
   }
 
+  // ---------------------------------------------------------------- monthly 30-day challenge
+  // A challenge runs each month from the 1st. Join anytime: your 30 days start the day you join (or on the 1st).
+  // Finish all 30 (frozen and bonus days are fine) for a finisher badge. "Share" makes an Instagram Story image.
+  const CHALLENGE_FIRST = "2027-01", CHALLENGE_DAYS = 30, CHALLENGE_TEASE = 5;
+  const CHALLENGE_NAMES = { "01": "30-Day Non Negotiables Challenge", "02": "Iron Month Challenge" };
+  const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const shortDay = (d) => new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(parseKey(d));
+  function challengeInfo(id) {
+    const m = Number(id.slice(5, 7)), month = MONTH_NAMES[m - 1];
+    return { id, start: `${id}-01`, month, name: CHALLENGE_NAMES[id.slice(5, 7)] || `${month} 30-Day Challenge` };
+  }
+  // What can be joined today: next month's challenge in the last few days before it, else this month's.
+  function openChallenge() {
+    const t = today(), next = `${addDays(`${t.slice(0, 7)}-01`, 32).slice(0, 7)}-01`;
+    const toNext = Math.round((parseKey(next) - parseKey(t)) / 864e5);
+    if (toNext <= CHALLENGE_TEASE && next.slice(0, 7) >= CHALLENGE_FIRST) return challengeInfo(next.slice(0, 7));
+    return t.slice(0, 7) >= CHALLENGE_FIRST ? challengeInfo(t.slice(0, 7)) : null;
+  }
+  function challengeDays(c) {
+    const t = today();
+    return Array.from({ length: CHALLENGE_DAYS }, (_, i) => {
+      const d = addDays(c.start, i);
+      return d > t ? "future" : isPerfect(d) ? "kept" : d === t ? "today" : isExcused(d) ? "excused" : "missed";
+    });
+  }
+  const FINISHER_ART = `<svg viewBox="0 0 86 96" aria-hidden="true"><defs><linearGradient id="finx" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe680"/><stop offset="1" stop-color="#e09a2a"/></linearGradient></defs><path d="M43 3 80 15v30c0 24-17 40-37 48C23 85 6 69 6 45V15z" fill="url(#finx)" stroke="#b06f00" stroke-width="3"/><path d="M43 13 70 22v22c0 18-12 30-27 36-15-6-27-18-27-36V22z" fill="#1E316E"/><text x="43" y="58" text-anchor="middle" font-size="26" font-weight="900" fill="#ffc21a" font-family="Nunito, system-ui, sans-serif">30</text><text x="43" y="72" text-anchor="middle" font-size="9" font-weight="900" fill="#fff" font-family="Nunito, system-ui, sans-serif">DAYS</text></svg>`;
+
+  function renderChallenge() {
+    const card = $("challenge-card"); if (!card) return;
+    const c = state.challenge || null, offer = openChallenge(), t = today();
+    const dots = $("ch-dots"), join = $("ch-join"), share = $("ch-share");
+    dots.replaceChildren(); dots.hidden = true; join.hidden = true; share.hidden = true;
+    card.classList.remove("won");
+    if (!c && !offer) { card.hidden = true; return; }
+    card.hidden = false;
+    if (!c) {
+      $("ch-kicker").textContent = t < offer.start ? `Starts ${shortDay(offer.start)}` : "Running now";
+      $("ch-title").textContent = offer.name;
+      $("ch-sub").textContent = t < offer.start ? "8 non-negotiables. 30 days. Finishers get a shout-out and a badge." : "Join anytime: your 30 days start today. Finishers get a shout-out and a badge.";
+      join.textContent = "Join the challenge"; join.hidden = false;
+      return;
+    }
+    const info = challengeInfo(c.id), days = challengeDays(c), end = addDays(c.start, CHALLENGE_DAYS - 1);
+    const kept = days.filter((s) => s === "kept").length, finished = days.every((s) => s === "kept" || s === "excused");
+    const over = finished || t > end;
+    $("ch-kicker").textContent = info.name;
+    if (t < c.start) {
+      const n = Math.round((parseKey(c.start) - parseKey(t)) / 864e5);
+      $("ch-title").textContent = `You're in! Day 1 is ${shortDay(c.start)}`;
+      $("ch-sub").textContent = `${plural(n, "day")} to go. Tell your friends, so you have company on the leaderboard.`;
+      share.textContent = "📸 Share that I'm in"; share.dataset.kind = "in"; share.hidden = false;
+      return;
+    }
+    dots.hidden = false;
+    days.forEach((s, i) => { const dot = make("i", `ch-dot ${s}`); dot.title = `Day ${i + 1}: ${s}`; dots.append(dot); });
+    share.hidden = false;
+    if (!over) {
+      const dayN = days.indexOf("today") + 1 || days.filter((s) => s !== "future").length;
+      $("ch-title").textContent = `Day ${dayN} of ${CHALLENGE_DAYS}`;
+      $("ch-sub").textContent = days.includes("missed") ? `${plural(kept, "day")} kept. Missed one? Keep going: every day you keep counts.` : `${plural(kept, "day")} kept. Perfect so far 🔥`;
+      share.textContent = "📸 Share my day"; share.dataset.kind = "day";
+    } else {
+      card.classList.toggle("won", finished);
+      $("ch-title").textContent = finished ? "Challenge finished! 🏆" : `Challenge over: ${kept} of ${CHALLENGE_DAYS} days kept`;
+      $("ch-sub").textContent = finished ? "You earned the finisher badge. Skål, Viking!" : "Proud of you for showing up. Ready for the next one?";
+      share.textContent = "📸 Share it"; share.dataset.kind = finished ? "done" : "day";
+      if (offer && offer.id !== c.id) { join.textContent = `Join ${offer.month}`; join.hidden = false; }
+    }
+    if (finished && !c.finished) {
+      c.finished = t;
+      state.challengeBadges = [...(state.challengeBadges || []).filter((b) => b.id !== c.id), { id: c.id, on: t }];
+      save();
+      celebrateLater(() => {
+        if (state.settings.sound) sfx.badge();
+        openModal({ title: "Challenge finished! 🏆", art: FINISHER_ART,
+          body: [`You kept your non-negotiables for all ${CHALLENGE_DAYS} days of the ${info.name}.`, "You earned the finisher badge. Share it and tag us for a shout-out!"],
+          actions: [{ label: "📸 Share it", run: () => void shareCard("done") }, { label: "Skål!", cls: "btn ghost" }] });
+      });
+    }
+  }
+  async function joinChallenge() {
+    const c = state.challenge, offer = openChallenge();
+    if (!offer || (c && c.id === offer.id)) return;
+    const t = today();
+    state.challenge = { id: offer.id, joined: t, start: t > offer.start ? t : offer.start };
+    save(); refresh();
+    void pushChallengeJoin();
+    const soon = state.challenge.start > t;
+    openModal({ title: "You're in! 🛡️", viking: true,
+      body: [soon ? `Day 1 is ${shortDay(state.challenge.start)}. Keep all 8 non-negotiables for 30 days.` : "Day 1 is today. Keep all 8 non-negotiables for 30 days.",
+        "Frozen and bonus days are fine. Finish all 30 for the finisher badge and a shout-out."],
+      actions: [{ label: "📸 Share that I'm in", run: () => void shareCard("in") }, { label: "Let's go", cls: "btn ghost" }] });
+  }
+  async function pushChallengeJoin() {
+    const c = state.challenge;
+    if (!c || !supabaseClient || !currentUser) return;
+    const { error } = await supabaseClient.from("nn_challenge_joins").upsert({ user_id: currentUser.id, challenge: c.id, start_day: c.start }, { onConflict: "user_id,challenge", ignoreDuplicates: true });
+    if (error) console.warn("Challenge join not saved:", error.message);
+  }
+
+  // ---- Share card: a 1080x1920 image for an Instagram or TikTok Story
+  const loadImg = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+  function fitFont(x, text, weight, size, max) { let s = size; do { x.font = `${weight} ${s}px Nunito, system-ui, -apple-system, sans-serif`; s -= 2; } while (x.measureText(text).width > max && s > 20); }
+  async function drawShareCard(kind) {
+    const c = state.challenge || null, info = c ? challengeInfo(c.id) : null, t = today();
+    const cv = document.createElement("canvas"); cv.width = 1080; cv.height = 1920;
+    const x = cv.getContext("2d");
+    const g = x.createLinearGradient(0, 0, 0, 1920); g.addColorStop(0, "#2a4494"); g.addColorStop(1, "#101a40");
+    x.fillStyle = g; x.fillRect(0, 0, 1080, 1920);
+    x.fillStyle = "rgba(255,194,26,.10)"; x.beginPath(); x.arc(540, 470, 420, 0, Math.PI * 2); x.fill();
+    try { await document.fonts?.ready; } catch { /* fonts are optional */ }
+    const img = await loadImg("icons/icon-512.png");
+    if (img) { x.save(); x.beginPath(); x.roundRect ? x.roundRect(350, 250, 380, 380, 84) : x.rect(350, 250, 380, 380); x.clip(); x.drawImage(img, 350, 250, 380, 380); x.restore(); }
+    x.textAlign = "center";
+    const line = (text, y, size, color, weight = 900) => { fitFont(x, text, weight, size, 960); x.fillStyle = color; x.fillText(text, 540, y); };
+    line((info && kind !== "streak" ? info.name : "Non Negotiables").toUpperCase(), 740, 50, "#ffc21a");
+    const done = REQUIRED_IDS.filter((id) => isDone(t, id)).length, days = c ? challengeDays(c) : null;
+    if (kind === "in") {
+      line("I'M IN", 980, 240, "#ffffff");
+      line(c && c.start > t ? `Day 1: ${shortDay(c.start)}` : "Day 1 starts today", 1090, 72, "#cfe0ff", 800);
+      line("8 non-negotiables. 30 days. Zero excuses.", 1200, 54, "#ffffff", 800);
+    } else if (kind === "done") {
+      line(`${CHALLENGE_DAYS}/${CHALLENGE_DAYS}`, 990, 250, "#ffc21a");
+      line("CHALLENGE FINISHED 🏆", 1100, 76, "#ffffff");
+      line("Finisher badge earned", 1190, 56, "#cfe0ff", 800);
+    } else if (days) {
+      const n = days.indexOf("today") + 1 || Math.min(CHALLENGE_DAYS, days.filter((s) => s !== "future").length);
+      line(`DAY ${n}`, 990, 250, "#ffffff");
+      line(`of ${CHALLENGE_DAYS}`, 1080, 72, "#cfe0ff", 800);
+      line(`${done}/${REQUIRED_IDS.length} non-negotiables today ${done === REQUIRED_IDS.length ? "✅" : "💪"}`, 1190, 60, "#ffffff", 800);
+    } else {
+      line(`🔥 ${G.streak}`, 990, 250, "#ffffff");
+      line(G.streak === 1 ? "day streak" : "day streak", 1080, 72, "#cfe0ff", 800);
+      line(`${done}/${REQUIRED_IDS.length} non-negotiables today ${done === REQUIRED_IDS.length ? "✅" : "💪"}`, 1190, 60, "#ffffff", 800);
+    }
+    if (days && kind !== "in") {
+      const colors = { kept: "#3fc35b", excused: "#5cc8ff", missed: "#ff6b6b", today: "#ffc21a", future: "rgba(255,255,255,.18)" };
+      days.forEach((s, i) => {
+        const cx = 540 + ((i % 10) - 4.5) * 84, cy = 1330 + Math.floor(i / 10) * 84;
+        x.beginPath(); x.arc(cx, cy, 30, 0, Math.PI * 2); x.fillStyle = colors[s]; x.fill();
+      });
+    }
+    if (kind !== "in" && G.streak > 0 && days) line(`🔥 ${G.streak}-day streak`, 1650, 56, "#ffffff", 800);
+    line("Join me 👉 nonnegotiablesapp.com", 1770, 52, "#ffffff", 800);
+    line("@nonnegotiablesapp", 1850, 46, "#ffc21a");
+    return new Promise((ok) => cv.toBlob(ok, "image/png"));
+  }
+  async function shareCard(kind) {
+    const blob = await drawShareCard(kind);
+    if (!blob) return showNotice("Couldn't make the image. Try again.");
+    const file = new File([blob], "non-negotiables.png", { type: "image/png" });
+    const text = "Keeping my non-negotiables 🛡️ Join me: nonnegotiablesapp.com @nonnegotiablesapp";
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], text }); return; }
+      catch (e) { if (e?.name === "AbortError") return; }
+    }
+    const url = URL.createObjectURL(blob);
+    const pic = make("img", "share-preview"); pic.src = url; pic.alt = "Your share image";
+    const dl = make("a", "btn blue share-dl", "Save image"); dl.href = url; dl.download = "non-negotiables.png";
+    openModal({ title: "Share your day 📸", body: [pic, dl, "On a phone, press and hold the image to save it. Then post it to your Story and tag @nonnegotiablesapp for a shout-out."],
+      actions: [{ label: "Done", cls: "btn ghost", run: () => setTimeout(() => URL.revokeObjectURL(url), 1000) }] });
+  }
+
   function refresh() {
     G = compute();
-    renderTop(); renderToday(); renderSaga(); renderBody(); renderTrain(); renderRewards(); renderSeason(); renderReminder(); scheduleNative(); queueSync();
+    renderTop(); renderToday(); renderChallenge(); renderSaga(); renderBody(); renderTrain(); renderRewards(); renderSeason(); renderReminder(); scheduleNative(); queueSync();
   }
 
   // ---------------------------------------------------------------- actions
@@ -1457,7 +1627,18 @@
   }
 
   const AV_COLORS = ["#ff7a1a", "#2f80ed", "#3fc35b", "#a46bff", "#ff4b4b", "#1fa8a0"];
+  let boardMode = "season";
+  const boardChallenge = () => state.challenge?.id || openChallenge()?.id || null;
   async function loadLeaderboard() {
+    const modes = $("board-mode"), cid = boardChallenge();
+    if (modes) { modes.hidden = !cid; if (!cid) boardMode = "season"; modes.querySelectorAll(".opt").forEach((o) => o.classList.toggle("on", o.dataset.mode === boardMode)); }
+    if (boardMode === "challenge" && cid) {
+      $("board-note").textContent = `${challengeInfo(cid).name}: days with all 8 non-negotiables kept. Join on the Today tab.`;
+      const r = await supabaseClient.rpc("challenge_board", { p_challenge: cid });
+      if (r.error) { drawLeaderboard([], "days"); $("leaderboard-list").firstElementChild.textContent = "The challenge leaderboard isn't switched on yet."; return; }
+      return drawLeaderboard((r.data || []).map((x) => ({ ...x, score: x.kept, streak_days: null })), "days", "No one has joined the challenge yet. Be the first!");
+    }
+    if ($("board-note")) $("board-note").textContent = "Ranked by verified points this season. Check-ins count while you're signed in.";
     const season = yearOf(today());
     const v = await supabaseClient.rpc("get_leaderboard", { p_season: season });
     if (!v.error) return drawLeaderboard((v.data || []).map((r) => ({ ...r, score: r.points })), "pts");
@@ -1468,16 +1649,16 @@
       .sort((a, b) => b.score - a.score || a.display_name.localeCompare(b.display_name));
     drawLeaderboard(rows, pointsColumn ? "pts" : "days");
   }
-  function drawLeaderboard(rows, unit) {
+  function drawLeaderboard(rows, unit, empty = "No one has joined yet. Be the first!") {
     const list = $("leaderboard-list"); list.replaceChildren();
     const pod = $("podium"); pod.replaceChildren(); pod.hidden = rows.length < 2;
-    if (!rows.length) { list.append(make("li", "", "No one has joined yet. Be the first!")); return; }
+    if (!rows.length) { list.append(make("li", "", empty)); return; }
     if (rows.length >= 2) {
       [[1, "p2"], [0, "p1"], [2, "p3"]].forEach(([i, cls]) => {
         const r = rows[i]; const p = make("div", `p ${cls}`);
         if (r) {
           const av = make("div", "av", (r.display_name || "?").trim().charAt(0).toUpperCase()); av.style.background = AV_COLORS[i % AV_COLORS.length];
-          p.append(av, make("div", "name", r.display_name), make("div", "pts", `${r.score.toLocaleString()} ${unit}`));
+          p.append(av, make("div", "name", r.display_name), make("div", "pts", `${r.score.toLocaleString()} ${unit === "days" && r.score === 1 ? "day" : unit}`));
         }
         p.append(make("div", "block", r ? String(i + 1) : ""));
         pod.append(p);
@@ -1485,7 +1666,7 @@
     }
     rows.forEach((r, i) => {
       const li = make("li", r.user_id === currentUser?.id ? "me" : "");
-      li.append(make("span", "n", String(i + 1)), make("span", "who", r.display_name), make("span", "v", `${r.score.toLocaleString()} ${unit}`), make("span", "sub", `🔥${r.streak_days}`));
+      li.append(make("span", "n", String(i + 1)), make("span", "who", r.display_name), make("span", "v", `${r.score.toLocaleString()} ${unit === "days" && r.score === 1 ? "day" : unit}`), make("span", "sub", r.streak_days == null ? "" : `🔥${r.streak_days}`));
       list.append(li);
     });
   }
@@ -1498,7 +1679,7 @@
     currentDisplayName = data?.display_name || user.user_metadata?.display_name?.trim() || "";
     updateAuthUI();
     ACCESS.authReady = true; ACCESS.view = null; BACKUP.ready = true;
-    void syncBackup(); void checkAccess();
+    void syncBackup(); void checkAccess(); void pushChallengeJoin();
     void checkTrainAccess(); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
     setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
     try { await loadLeaderboard(); } catch (e) { console.warn("Leaderboard not loaded:", e?.message || e); }
@@ -3029,6 +3210,9 @@
         "🧘 Mindful minutes count toward Meditate", "⚖️ Weigh-ins fill in your Body tab", "You choose exactly what to share. It stays private to your account."],
       actions: [{ label: "Connect Apple Health", cls: "btn", run: () => void connectHealth() }, { label: "Not now", cls: "btn ghost", run: () => showNotice("No problem. Connect anytime from the card on Today or in Settings.") }] });
   }
+  $("ch-join").addEventListener("click", () => void joinChallenge());
+  $("ch-share").addEventListener("click", (e) => void shareCard(e.currentTarget.dataset.kind || "day"));
+  $("board-mode")?.addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o || o.dataset.mode === boardMode) return; boardMode = o.dataset.mode; if (supabaseClient && currentUser) loadLeaderboard().catch((er) => console.warn("Leaderboard not loaded:", er?.message || er)); });
   if (HK) {
     $("health-card-btn").addEventListener("click", () => void connectHealth());
     $("health-card-x").addEventListener("click", () => { HEALTH().hideCard = true; save(); renderHealth(); showNotice("Hidden. You can still connect Apple Health in Settings."); });

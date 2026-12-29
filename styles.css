@@ -656,3 +656,23 @@ body.touring { overflow: hidden; }
 .acct-row .danger-link { margin-top: 0; }
 .gate-agree { text-align: center; font-size: 12px; color: var(--ink-2); margin: 10px 0 0; }
 .gate-agree a { color: inherit; }
+.challenge-card { margin-top: 16px; border-radius: 20px; padding: 16px 18px; color: #fff;
+  background: linear-gradient(135deg, #2a4494, #1E316E 60%, #14224f); box-shadow: 0 4px 0 #101a40; }
+.challenge-card[hidden] { display: none; }
+.challenge-card.won { background: linear-gradient(135deg, #b9770e, #8a5200); box-shadow: 0 4px 0 #5e3800; }
+.ch-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ch-text { display: grid; gap: 2px; min-width: 0; }
+.ch-kicker { font-size: 12px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; color: #ffc21a; }
+.ch-text b { font-size: 21px; font-weight: 900; line-height: 1.2; }
+.ch-text span:last-child { font-size: 14px; font-weight: 700; color: #cfe0ff; }
+.ch-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.challenge-card .btn.ghost { --c: rgba(255,255,255,.12); --cd: rgba(255,255,255,.25); color: #fff; border-color: rgba(255,255,255,.35); box-shadow: 0 3px 0 rgba(0,0,0,.25); background: rgba(255,255,255,.1); }
+.ch-dots { display: grid; grid-template-columns: repeat(15, 1fr); gap: 5px; margin-top: 14px; max-width: 520px; }
+.ch-dots[hidden] { display: none; }
+.ch-dot { aspect-ratio: 1; border-radius: 50%; background: rgba(255,255,255,.18); }
+.ch-dot.kept { background: #3fc35b; } .ch-dot.excused { background: #5cc8ff; } .ch-dot.missed { background: #ff6b6b; }
+.ch-dot.today { background: transparent; box-shadow: inset 0 0 0 3px #ffc21a; }
+.share-preview { display: block; width: 100%; max-width: 260px; margin: 0 auto 12px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
+.share-dl { display: block; width: fit-content; margin: 0 auto 10px; text-decoration: none; }
+.board-mode { margin: 6px 0 2px; }
+.board-mode[hidden] { display: none; }
