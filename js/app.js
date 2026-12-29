@@ -2791,7 +2791,7 @@
     $("gate-sub").textContent = v === "auth" ? (up ? `Create your account to start your ${TRIAL_DAYS}-day free trial.` : "Welcome back, Viking. Sign in to continue.")
       : v === "pay" ? (had ? "Welcome back! Join again to pick up right where you left off." : "Last step: start your free week.") : "";
     document.querySelectorAll("#gate-mode .opt").forEach((o) => o.classList.toggle("on", o.dataset.mode === ACCESS.mode));
-    $("gate-name-row").hidden = !up; $("gate-forgot").hidden = up;
+    $("gate-name-row").hidden = !up; $("gate-forgot").hidden = up; $("gate-agree").hidden = !up;
     $("gate-submit").textContent = up ? "Create my account" : "Sign in";
     $("gate-password").autocomplete = up ? "new-password" : "current-password";
     $("gate-trial").hidden = !CAN_BUY; $("gate-fine").hidden = !CAN_BUY; $("gate-native").hidden = CAN_BUY;
