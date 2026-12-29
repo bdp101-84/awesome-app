@@ -85,7 +85,7 @@ Email: [review account email]
 Password: [review account password]
 
 Apple Health is optional: Settings > Apple Health > Connect. We only read workouts, water, mindful minutes, weight and body fat to check off habits and fill the Body tab. Nothing is written to Health or shared.
-Account deletion: Ranks tab > Delete my account.
+Account deletion: Settings (gear icon) > Your account > Delete my account.
 ```
 ➡️ Before submitting, create a review account in the app and give it free access with your TESTRUN code (or make a new code just for Apple).
 

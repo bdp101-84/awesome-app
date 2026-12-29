@@ -1987,9 +1987,27 @@
 
   $("open-settings").addEventListener("click", () => {
     $("reminders-on").checked = state.settings.reminders; $("reminder-time").value = state.settings.reminderTime; $("sound-on").checked = state.settings.sound; $("compact-on").checked = !!state.settings.compact;
-    renderNotifyStatus(); renderWeekSettings(); $("settings").hidden = false;
+    renderNotifyStatus(); renderWeekSettings(); renderAccountBox(); $("settings").hidden = false;
     if (LN) void nativePermission().then(renderNotifyStatus); $("close-settings").focus();
   });
+  // Settings > Your account: manage/cancel membership, sign out, delete account, all in one obvious place.
+  function renderAccountBox() {
+    const box = $("acct-box"); box.hidden = !(supabaseClient && currentUser);
+    if (box.hidden) return;
+    const coach = Boolean(state.access?.coach);
+    $("acct-who").textContent = `Signed in${currentDisplayName ? ` as ${currentDisplayName}` : ""}.${coach ? " Coach account: free forever." : ""}`;
+    $("acct-manage").hidden = coach;
+    $("acct-manage-note").textContent = coach ? "" : CAN_BUY ? "Change your card, see receipts or cancel anytime. Cancel during the free trial and you won't be charged." : "Memberships are managed on our website: sign in there, then Settings > Your account.";
+    $("acct-delete").hidden = coach;
+  }
+  $("acct-manage").addEventListener("click", async () => {
+    if (!CAN_BUY) { const a = make("a"); a.href = "https://nonnegotiablesapp.com"; a.target = "_blank"; a.rel = "noopener"; document.body.append(a); a.click(); a.remove(); return; }
+    const r = await payRequest({ action: "portal" });
+    if (r.url) { location.href = r.url; return; }
+    showNotice(/No subscriptions/.test(r.error || "") ? "There's no paid membership on this account (free code or coach access), so there's nothing to cancel." : r.error);
+  });
+  $("acct-signout").addEventListener("click", () => { $("settings").hidden = true; void signOut(); });
+  $("acct-delete").addEventListener("click", () => { $("settings").hidden = true; askDeleteAccount(); });
   function renderWeekSettings() {
     const t = today(), tomorrow = addDays(t, 1);
     const pending = requiredDaysOn(tomorrow), now = requiredDaysOn(t);

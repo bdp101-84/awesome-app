@@ -649,3 +649,8 @@ body.touring { overflow: hidden; }
 .gate-legal, .legal-links { text-align: center; font-size: 12px; margin-top: 10px; }
 .gate-legal a, .legal-links a { color: var(--ink-2); }
 .btn.danger { --c: #e74c3c; --cd: #b03a2e; }
+.acct-box { border-top: 2px solid var(--line); margin-top: 16px; padding-top: 14px; text-align: left; }
+.acct-box h3 { margin: 0 0 4px; }
+.acct-box .btn { width: 100%; margin-top: 8px; }
+.acct-row { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+.acct-row .danger-link { margin-top: 0; }
