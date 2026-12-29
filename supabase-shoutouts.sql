@@ -3,7 +3,7 @@
 --
 -- Shout-outs: automatic at a 7-day streak, 30 days, then every 30 days (60, 90, 120...).
 --   The app records them by itself and shows them on the Ranks tab. Nobody has to claim anything.
--- Sticker: 360-day streak, redeemed with points. T-shirt: 500-day streak, redeemed with points.
+-- Sticker: 180-day streak, redeemed with points. T-shirt: 365-day streak, redeemed with points.
 --   Streaks and points are checked on the server from saved check-ins, so they can't be faked.
 
 -- ------------------------------------------------------------------ lifetime points (all seasons)
@@ -79,7 +79,7 @@ alter table public.reward_claims add column if not exists ship_address text chec
 
 create or replace function public.nn_reward_rule(p_reward text, out need_days int, out cost int)
 language sql immutable as $$
-  select case p_reward when 'sticker' then 360 when 'tshirt' then 500 when 'shoutout' then 30 end,
+  select case p_reward when 'sticker' then 180 when 'tshirt' then 365 when 'shoutout' then 30 end,
          case p_reward when 'sticker' then 20000 when 'tshirt' then 40000 else 0 end
 $$;
 

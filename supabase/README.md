@@ -60,7 +60,7 @@ Everyone signs up before using the app. New members start a 7-day free trial in 
 
 Run [`supabase-shoutouts.sql`](../supabase-shoutouts.sql) after `supabase-verified.sql` and `supabase-week.sql`.
 Shout-outs are automatic at a 7-day streak, 30 days, then every 30 days; they appear on the Ranks tab wall.
-The sticker pack (360-day streak, 20,000 points) and T-shirt (500-day streak, 40,000 points) are redeemed in the app with a shipping address.
+The sticker pack (180-day streak, 20,000 points) and T-shirt (365-day streak, 40,000 points) are redeemed in the app with a shipping address.
 Point costs and days live in `nn_reward_rule` (SQL) and `REWARDS` (js/app.js); keep them in step. The end of the SQL file has ready-made queries for the shout-out list and rewards to mail.
 
 # Phone apps

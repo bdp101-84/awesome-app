@@ -130,8 +130,8 @@
   const nextShoutout = (best) => (best < 7 ? 7 : best < 30 ? 30 : (Math.floor(best / 30) + 1) * 30);
   const shoutoutsUpTo = (best) => [...(best >= 7 ? [7] : []), ...Array.from({ length: Math.floor(best / 30) }, (_, i) => (i + 1) * 30)];
   const REWARDS = [
-    { id: "sticker", days: 360, cost: 20000, name: "Viking sticker pack", desc: "Die-cut stickers mailed to your door.", art: "sticker" },
-    { id: "tshirt", days: 500, cost: 40000, name: "Non Negotiables T-shirt", desc: "Can't be bought. Only earned.", art: "shirt" }
+    { id: "sticker", days: 180, cost: 20000, name: "Viking sticker pack", desc: "Die-cut stickers mailed to your door.", art: "sticker" },
+    { id: "tshirt", days: 365, cost: 40000, name: "Non Negotiables T-shirt", desc: "Can't be bought. Only earned.", art: "shirt" }
   ];
   const REWARD_ART = {
     megaphone: '<path d="M6 18v-6l16-7v20L6 18z" fill="#ff7a1a" stroke="#d65a00" stroke-width="2" stroke-linejoin="round"/><path d="M8 18l2 7h4l-2-7" fill="#ffc21a" stroke="#d65a00" stroke-width="2" stroke-linejoin="round"/><path d="M26 11c2 2 2 6 0 8" stroke="#d65a00" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
@@ -3244,7 +3244,7 @@
     { view: "train", if: () => hasTrain(), sel: ["#train-week"], title: "Weekly check-in", text: "Once a week, rate your training, share your biggest win and set next week's focus. It keeps you accountable and your coach in the loop." },
     { view: "train", if: () => hasTrain(), sel: ["#train-progress:not([hidden])", "#train-cardio:not([hidden])", ".panel:has(> #train-history)", "#train-history"], title: "PRs and progress", text: "Every lift and machine gets its own progress chart, PR list and race results. Your history is saved below." },
     { view: "train", if: () => hasTrain() && Boolean(T().coach), sel: ["#train-coach"], title: "Coach tools", text: "Open the Program builder to write programs, add YouTube demo videos and see every member's results." },
-    { view: "rewards", sel: ["#milestones", "#view-rewards .panel"], title: "Viking rewards", text: "Automatic shout-outs at 7 days, 30 days and every month after. Keep going and redeem your points for a sticker pack at 360 days and a T-shirt at 500." },
+    { view: "rewards", sel: ["#milestones", "#view-rewards .panel"], title: "Viking rewards", text: "Automatic shout-outs at 7 days, 30 days and every month after. Keep going and redeem your points for a sticker pack at 180 days and a T-shirt at 365." },
     { view: "ranks", sel: ["#leaderboard-list", "#view-ranks .panel"], title: "Ranks: the leaderboard", text: "Compete with other Vikings for the year-end grand prize. Others only see your display name, points and streak. Never your weight or notes." },
     { view: "coach", sel: ["#claude-chat-heading", "#view-coach .panel"], title: "Your Viking coach", text: "Stuck? Ask for motivation, a plan or help with a habit. Only what you type is sent." },
     { view: "today", sel: ["#open-settings"], title: "Settings", text: "Turn on reminders, choose which days are required and replay this tour anytime." },
