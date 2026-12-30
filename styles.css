@@ -676,3 +676,8 @@ body.touring { overflow: hidden; }
 .share-dl { display: block; width: fit-content; margin: 0 auto 10px; text-decoration: none; }
 .board-mode { margin: 6px 0 2px; }
 .board-mode[hidden] { display: none; }
+
+/* "Just so you know" note at the top of My goals */
+.goal-tip { text-align: left; background: #fff8e1; border: 2px solid #ffd666; border-radius: 14px; padding: 10px 14px; margin: 4px 0 12px; }
+.goal-tip b { display: block; color: #8a6100; margin-bottom: 4px; }
+.goal-tip p { margin: 4px 0 0; font-size: .92em; color: #5c4600; line-height: 1.35; }
