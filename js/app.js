@@ -1742,6 +1742,7 @@
     updateAuthUI();
     ACCESS.authReady = true; ACCESS.view = null; BACKUP.ready = true;
     void syncBackup(); void checkAccess(); void pushChallengeJoin(); void syncPush();
+    setTimeout(async () => { if (LN) await nativePermission(); promptNotifications(); }, 5000);
     void checkTrainAccess(); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
     setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
     try { await loadLeaderboard(); } catch (e) { console.warn("Leaderboard not loaded:", e?.message || e); }
@@ -2270,7 +2271,8 @@
   const applyCompact = () => document.body.classList.toggle("compact", !!state.settings.compact);
   $("compact-on").addEventListener("change", (e) => { state.settings.compact = e.target.checked; save(); applyCompact(); });
   applyCompact();
-  $("enable-notifications").addEventListener("click", async () => {
+  $("enable-notifications").addEventListener("click", () => void enableNotifications());
+  async function enableNotifications() {
     if (LN) { await askNativePermission(); $("reminders-on").checked = state.settings.reminders; renderNotifyStatus(); return; }
     try {
       const p = await Notification.requestPermission();
@@ -2280,7 +2282,7 @@
       }
     } catch (e) { console.warn(e); }
     renderNotifyStatus();
-  });
+  }
 
   // ---------------------------------------------------------------- train: workouts and cardio (Workout programs add-on)
   const TRAIN_PRICE = 100;
@@ -3277,6 +3279,29 @@
       body: ["Let your other apps do the work. Once connected:", "✅ Garmin or Apple Watch workouts check off Be active", "💧 64 oz of water in MyFitnessPal checks off Drink water",
         "🧘 Mindful minutes count toward Meditate", "⚖️ Weigh-ins fill in your Body tab", "You choose exactly what to share. It stays private to your account."],
       actions: [{ label: "Connect Apple Health", cls: "btn", run: () => void connectHealth() }, { label: "Not now", cls: "btn ghost", run: () => showNotice("No problem. Connect anytime from the card on Today or in Settings.") }] });
+  }
+  // Ask once for notifications, right after a new account finishes setup (goals and tour).
+  // On an iPhone in Safari, notifications need the home-screen app, so show how to add it instead.
+  function promptNotifications() {
+    if (!currentUser) return;
+    const iosSafari = /iPhone|iPad|iPod/.test(navigator.userAgent) && !LN && !navigator.standalone && !("Notification" in window);
+    if (iosSafari ? state.notifyTipShown : state.notifyAsked) return;
+    const canAsk = LN ? nativePerm === "prompt" : PUSH_OK && Notification.permission === "default";
+    if (!canAsk && !iosSafari) return;
+    if (!state.goalsChosen || !state.tourDone || TOUR_STATE.on || !$("gate").hidden || !$("modal").hidden || !$("settings").hidden) return setTimeout(promptNotifications, 1500);
+    if (iosSafari) {
+      openModal({ title: "Get your daily reminders 🔔", viking: true,
+        body: ["Add Non Negotiables to your home screen so we can nudge you before the day ends:", "1. Tap the Share button (the square with an arrow)", "2. Tap Add to Home Screen, then Add",
+          "3. Open the Viking icon and tap Allow when we ask about notifications"],
+        actions: [{ label: "Got it", cls: "btn" }] });
+      state.notifyTipShown = true; save();
+      return;
+    }
+    state.notifyAsked = true; save();
+    openModal({ title: "Want a nudge before the day ends? 🔔", viking: true,
+      body: ["We'll only remind you when your non-negotiables aren't done:", `⏰ At your reminder time (${fmtTime(state.settings.reminderTime || "19:00")}, change it in Settings)`, "🔥 At 9:30 PM and 11 PM if anything is left",
+        "No nudges on finished, frozen or rest days."],
+      actions: [{ label: "Turn on reminders", cls: "btn", run: () => void enableNotifications() }, { label: "Not now", cls: "btn ghost", run: () => showNotice("No problem. Turn them on anytime in Settings.") }] });
   }
   $("ch-join").addEventListener("click", () => void joinChallenge());
   $("ch-share").addEventListener("click", (e) => void shareCard(e.currentTarget.dataset.kind || "day"));
