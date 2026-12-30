@@ -2300,6 +2300,12 @@
   const fmtSecs = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
   const parseTime = (v) => { const p = String(v).trim().split(":").map(Number); if (!p.length || p.some((n) => !Number.isFinite(n) || n < 0)) return null; return p.reduce((a, n) => a * 60 + n, 0) || null; };
   const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2).replace(/\.?0+$/, "")} km` : `${Math.round(m)} m`);
+  // Program cardio can be set and logged in meters, kilometers, miles or calories.
+  const CARDIO_UNITS = { m: "Meters", km: "Kilometers", mi: "Miles", cal: "Calories" };
+  const toMeters = (v, u) => (u === "km" ? v * 1000 : u === "mi" ? v * 1609.344 : v);
+  const fromMeters = (m, u) => (u === "km" ? m / 1000 : u === "mi" ? m / 1609.344 : m);
+  const trimNum = (n) => String(Math.round(n * 100) / 100);
+  const fmtDistIn = (m, u) => (u === "mi" ? `${trimNum(m / 1609.344)} mi` : u === "km" ? `${trimNum(m / 1000)} km` : fmtDist(m));
   const hasTrain = () => Boolean(T().access.ok && T().access.checked && Date.now() - Date.parse(T().access.checked) < 7 * 864e5);
 
   async function checkTrainAccess() {
@@ -2341,7 +2347,7 @@
       const per = machineOf(machine).per;
       if (c.m >= per / 2) b.pace = Math.min(b.pace, (c.s / c.m) * per);
       b.m = Math.max(b.m, c.m); b.cal = Math.max(b.cal, c.cal || 0);
-      b.times[c.m] = Math.min(b.times[c.m] ?? Infinity, c.s);
+      if (c.m) b.times[c.m] = Math.min(b.times[c.m] ?? Infinity, c.s);
     }
     return b;
   }
@@ -2349,7 +2355,7 @@
     const old = cardioBests(c.machine, c), mc = machineOf(c.machine), out = [];
     if (!old.n) return { first: true, prs: [] };
     const pace = c.m >= mc.per / 2 ? (c.s / c.m) * mc.per : Infinity;
-    if (old.times[c.m] !== undefined && c.s < old.times[c.m]) out.push(`Fastest ${fmtDist(c.m)}: ${fmtSecs(c.s)} (was ${fmtSecs(old.times[c.m])})`);
+    if (c.m && old.times[c.m] !== undefined && c.s < old.times[c.m]) out.push(`Fastest ${fmtDist(c.m)}: ${fmtSecs(c.s)} (was ${fmtSecs(old.times[c.m])})`);
     else if (pace < old.pace) out.push(`Fastest pace: ${fmtSecs(pace)} per ${fmtDist(mc.per)} (was ${fmtSecs(old.pace)})`);
     if (c.m > old.m) out.push(`Longest distance: ${fmtDist(c.m)} (was ${fmtDist(old.m)})`);
     if ((c.cal || 0) > old.cal && old.cal > 0) out.push(`Most calories: ${c.cal} (was ${old.cal})`);
@@ -2407,11 +2413,12 @@
     const dist = Number($("cardio-dist").value), unit = $("cardio-dist-unit").value, secs = parseTime($("cardio-time").value), cal = Math.round(Number($("cardio-cal").value || 0));
     if (d > today()) { showNotice("You can't log a workout in the future."); return; }
     const m = unit === "km" ? dist * 1000 : unit === "mi" ? dist * 1609.344 : dist;
-    if (!(m >= 10 && m <= 400000)) { showNotice("Enter the distance."); return; }
+    const calOnly = !$("cardio-dist").value && cal > 0;
+    if (!calOnly && !(m >= 10 && m <= 400000)) { showNotice("Enter the distance, or just the calories."); return; }
     if (!secs || secs > 24 * 3600) { showNotice("Enter the time as minutes:seconds, e.g. 7:45."); return; }
     if (!(cal >= 0 && cal <= 9999)) { showNotice("Check the calories."); return; }
     const race = $("cardio-race").checked ? ($("cardio-race-name").value.trim().slice(0, 40) || "Race") : null;
-    const c = { id: `c${Date.now()}`, d, machine, m: Math.round(m), s: secs, ...(cal ? { cal } : {}), ...(race ? { race } : {}), ...($("cardio-prog").checked ? { prog: true } : {}) };
+    const c = { id: `c${Date.now()}`, d, machine, m: calOnly ? 0 : Math.round(m), s: secs, ...(!calOnly && unit !== "m" ? { u: unit } : {}), ...(cal ? { cal } : {}), ...(race ? { race } : {}), ...($("cardio-prog").checked ? { prog: true } : {}) };
     T().cardio.push(c); save();
     const res = cardioPRs(c);
     $("cardio-form").reset(); $("cardio-race-name").hidden = true; $("cardio-machine").value = machine; $("cardio-date").value = today();
@@ -2481,7 +2488,7 @@
       const li = make("li");
       const what = e.kind === "lift"
         ? `${e.move}: ${e.sets.map((s) => (s.kg ? `${s.r}×${toUnit(s.kg).toFixed(1).replace(/\.0$/, "")}` : `${s.r} reps`)).join(", ")}${e.sets.some((s) => s.kg) ? ` ${state.body.unit}` : ""}`
-        : `${machineOf(e.machine).name}: ${fmtDist(e.m)} in ${fmtSecs(e.s)}${e.cal ? ` · ${e.cal} cal` : ""}`;
+        : `${machineOf(e.machine).name}: ${e.m ? fmtDistIn(e.m, e.u) : `${e.cal} cal`} in ${fmtSecs(e.s)}${e.cal && e.m ? ` · ${e.cal} cal` : ""}`;
       const dateEl = make("span", "th-date", fmtDay(e.d, { weekday: "short", month: "short", day: "numeric" }));
       if (e.race) dateEl.append(make("span", "tag", `🏁 ${e.race}`));
       if (e.prog) dateEl.append(make("span", "tag", "Program"));
@@ -2627,7 +2634,7 @@
   const workoutsOf = (pid) => P().workouts.filter((w) => w.program_id === pid);
   const itemTarget = (it) => it.t === "lift"
     ? [it.sets && it.reps ? `${it.sets} × ${it.reps}` : it.sets ? `${it.sets} sets` : it.reps ? `${it.reps} reps` : "", it.load ? `@ ${it.load}` : ""].filter(Boolean).join(" ")
-    : it.t === "cardio" ? [it.dist ? fmtDist(it.dist) : "", it.time ? `in ${it.time}` : ""].filter(Boolean).join(" ") : "";
+    : it.t === "cardio" ? [it.dist ? (it.unit === "cal" ? `${it.dist} cal` : it.unit === "mi" || it.unit === "km" ? `${it.dist} ${it.unit}` : fmtDist(it.dist)) : "", it.time ? `in ${it.time}` : ""].filter(Boolean).join(" ") : "";
   const itemName = (it) => (it.t === "cardio" ? it.name || machineOf(it.machine).name : it.name || "Note");
 
   async function checkCoach() {
@@ -2747,10 +2754,22 @@
         [...sets.children].forEach((r, k) => (r.querySelector(".set-n").textContent = `Set ${k + 1}`));
         el.append(sets); inputs.push({ i, it, rows, sets });
       } else if (it.t === "cardio") {
-        const row = make("div", "date-row");
-        const dist = make("input", "field"); dist.type = "number"; dist.min = "0"; dist.inputMode = "decimal"; dist.placeholder = "Meters"; dist.value = prev?.m ?? it.dist ?? ""; dist.setAttribute("aria-label", "Distance in meters");
+        const num = (ph, val) => { const x = make("input", "field"); x.type = "number"; x.min = "0"; x.step = "any"; x.inputMode = "decimal"; x.placeholder = ph; x.value = val ?? ""; x.setAttribute("aria-label", ph); return x; };
         const time = make("input", "field"); time.inputMode = "numeric"; time.placeholder = "Time, e.g. 7:45"; time.value = prev?.s ? fmtSecs(prev.s) : ""; time.setAttribute("aria-label", "Time");
-        row.append(dist, time); el.append(row); inputs.push({ i, it, dist, time });
+        if (it.unit === "cal") {
+          // A calorie target (e.g. 50 cal on the air bike): log calories and time.
+          const cal = num("Calories", prev?.cal ?? "");
+          const row = make("div", "date-row"); row.append(cal, time); el.append(row); inputs.push({ i, it, cal, time });
+        } else {
+          const u0 = prev?.u || it.unit || "m";
+          const unit = make("select", "field"); unit.setAttribute("aria-label", "Distance unit");
+          for (const k of ["m", "km", "mi"]) unit.append(new Option(k, k)); unit.value = u0;
+          const dist = num("Distance", prev?.m ? trimNum(fromMeters(prev.m, u0)) : "");
+          const cal = num("Calories (optional)", prev?.cal ?? "");
+          const dwrap = make("div", "dist-row"); dwrap.append(dist, unit);
+          const row = make("div", "date-row"); row.append(dwrap, time);
+          el.append(row, cal); inputs.push({ i, it, dist, unit, cal, time });
+        }
       }
       card.append(el);
     });
@@ -2778,11 +2797,17 @@
         }
         if (sets.length) { items.push({ i: inp.i, sets }); newLifts.push({ id: `l${Date.now()}${inp.i}`, d, move: (inp.it.name || "Lift").slice(0, 40), sets, prog: true, pw: w.id }); }
       } else {
-        const m = Number(inp.dist.value), secs = inp.time.value ? parseTime(inp.time.value) : null;
-        if (!inp.dist.value && !inp.time.value) continue;
-        if (!(m >= 10 && m <= 400000) || !secs) { showNotice(`Enter the distance (meters) and time for ${itemName(inp.it)}.`); return; }
-        items.push({ i: inp.i, m: Math.round(m), s: secs });
-        newCardio.push({ id: `c${Date.now()}${inp.i}`, d, machine: inp.it.machine || "other", m: Math.round(m), s: secs, prog: true, pw: w.id });
+        const hasDist = Boolean(inp.dist?.value), u = inp.unit ? inp.unit.value : "m";
+        const m = hasDist ? Math.round(toMeters(Number(inp.dist.value), u)) : 0, cal = inp.cal.value ? Math.round(Number(inp.cal.value)) : 0;
+        const secs = inp.time.value ? parseTime(inp.time.value) : null;
+        if (!hasDist && !inp.time.value && !inp.cal.value) continue;
+        const name = itemName(inp.it);
+        if (hasDist && !(m >= 10 && m <= 400000)) { showNotice(`Check the distance for ${name}.`); return; }
+        if (!(cal >= 0 && cal <= 9999)) { showNotice(`Check the calories for ${name}.`); return; }
+        if (!m && !cal) { showNotice(inp.dist ? `Enter the distance or calories for ${name}.` : `Enter the calories for ${name}.`); return; }
+        if (!secs || secs > 24 * 3600) { showNotice(`Enter the time for ${name}, e.g. 7:45.`); return; }
+        items.push({ i: inp.i, m, s: secs, ...(cal ? { cal } : {}), ...(m && u !== "m" ? { u } : {}) });
+        newCardio.push({ id: `c${Date.now()}${inp.i}`, d, machine: inp.it.machine || "other", m, s: secs, ...(cal ? { cal } : {}), ...(m && u !== "m" ? { u } : {}), prog: true, pw: w.id });
       }
     }
     if (!items.length && inputs.length) { showNotice("Enter at least one set or result first."); return; }
@@ -2889,7 +2914,7 @@
         const lines = (r.results?.items || []).map((x) => {
           const it = w?.items?.[x.i]; if (!it) return "";
           return x.sets ? `${itemName(it)}: ${x.sets.map((s) => (s.kg ? `${s.r}×${toUnit(s.kg).toFixed(1).replace(/\.0$/, "")}` : `${s.r}`)).join(", ")}${x.sets.some((s) => s.kg) ? ` ${state.body.unit}` : " reps"}`
-            : `${itemName(it)}: ${fmtDist(x.m)} in ${fmtSecs(x.s)}`;
+            : `${itemName(it)}: ${[x.m ? fmtDistIn(x.m, x.u || it.unit) : "", x.cal ? `${x.cal} cal` : ""].filter(Boolean).join(" · ")} in ${fmtSecs(x.s)}`;
         }).filter(Boolean);
         for (const l of lines) li.append(make("span", "b-res-line", l));
         if (r.note) li.append(make("span", "b-res-note", `“${r.note}”`));
@@ -2932,9 +2957,14 @@
     } else if (it.t === "cardio") {
       const s = make("select", "field"); s.setAttribute("aria-label", "Machine"); s.append(...MACHINES.map((m) => new Option(m.name, m.id))); s.value = it.machine || "row";
       s.addEventListener("change", () => (it.machine = s.value)); it.machine ||= s.value;
-      card.append(s);
-      const lab = make("div", "date-row b-lab"); lab.append(make("span", "", "Meters"), make("span", "", "Target time"));
-      const r = make("div", "date-row"); r.append(field("dist", "Distance (meters)", { type: "number" }), field("time", "Target time, e.g. 8:00", { max: 12 })); card.append(lab, r);
+      const u = make("select", "field"); u.setAttribute("aria-label", "Measure by");
+      for (const [k, v] of Object.entries(CARDIO_UNITS)) u.append(new Option(`Measure in ${v.toLowerCase()}`, k)); u.value = it.unit || "m";
+      card.append(s, u);
+      const labU = make("span", "", CARDIO_UNITS[u.value]);
+      const lab = make("div", "date-row b-lab"); lab.append(labU, make("span", "", "Target time"));
+      const dist = field("dist", CARDIO_UNITS[u.value], { type: "number" }); dist.step = "any";
+      u.addEventListener("change", () => { it.unit = u.value === "m" ? undefined : u.value; labU.textContent = CARDIO_UNITS[u.value]; dist.placeholder = CARDIO_UNITS[u.value]; dist.setAttribute("aria-label", CARDIO_UNITS[u.value]); });
+      const r = make("div", "date-row"); r.append(dist, field("time", "e.g. 8:00", { max: 12 })); card.append(lab, r);
     }
     if (it.t !== "note") card.append(field("video", "YouTube demo link (optional)", { max: 200 }));
     card.append(field("notes", it.t === "note" ? "Instructions, e.g. Rest 2 min between sets" : "Coaching cues (optional)", { area: true, max: 300 }));
