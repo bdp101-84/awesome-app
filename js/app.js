@@ -503,11 +503,11 @@
         tick.setAttribute("aria-pressed", String(on)); tick.setAttribute("aria-label", `Mark ${h.name} done today`);
         tick.addEventListener("click", () => toggleHabit(h.id, tick));
         const name = make("div", "row-name"); name.append(make("span", "", h.name));
-        if (h.coachId) name.append(make("span", "tag coach-tag", `From ${h.coach}`));
+        if (h.coachId) name.append(make("span", "tag coach-tag", "From COACH"));
         const hs = habitStreak(h.id); name.append(make("small", "", hs ? `🔥 ${plural(hs, "day")} streak` : "+10 pts"));
         const rm = make("button", "link-btn", "Remove"); rm.type = "button"; rm.setAttribute("aria-label", `Remove ${h.name}`);
         rm.addEventListener("click", () => {
-          if (h.coachId && !confirm(`Remove "${h.name}"? ${h.coach} will stop seeing your progress on it.`)) return;
+          if (h.coachId && !confirm(`Remove "${h.name}"? COACH will stop seeing your progress on it.`)) return;
           if (h.coachId && supabaseClient && currentUser) void supabaseClient.rpc("respond_coach_habit", { p_id: h.coachId, p_status: "removed" });
           state.habits = state.habits.filter((x) => x.id !== h.id); save(); refresh();
         });
@@ -3376,7 +3376,7 @@
     if (changed) { save(); refresh(); }
     askCoachHabits(data.filter((ch) => ch.status === "pending"));
   }
-  const coachHabit = (ch) => ({ id: `coach-${ch.id}`, name: ch.name, category: ch.category || "Health", coach: ch.coach_name || "your coach", coachId: ch.id, streak: 0, lastCompletedDate: null });
+  const coachHabit = (ch) => ({ id: `coach-${ch.id}`, name: ch.name, category: ch.category || "Health", coach: "COACH", coachId: ch.id, streak: 0, lastCompletedDate: null });
   function askCoachHabits(list) {
     if (!list.length) return;
     if (!$("gate").hidden || !$("modal").hidden || !$("settings").hidden || TOUR_STATE.on || !state.goalsChosen) return setTimeout(() => askCoachHabits(list), 1500);
@@ -3384,13 +3384,13 @@
     const answer = async (status) => {
       const { error } = await supabaseClient.rpc("respond_coach_habit", { p_id: ch.id, p_status: status });
       if (error) { showNotice("Couldn't save your answer. Try again in a minute."); return; }
-      if (status === "accepted" && !state.habits.some((h) => h.id === `coach-${ch.id}`)) { state.habits.push(coachHabit(ch)); save(); refresh(); say(`New habit from ${ch.coach_name}. Let's go!`); }
+      if (status === "accepted" && !state.habits.some((h) => h.id === `coach-${ch.id}`)) { state.habits.push(coachHabit(ch)); save(); refresh(); say("New habit from COACH. Let's go!"); }
       setTimeout(() => askCoachHabits(rest), 600);
     };
-    openModal({ title: `${ch.coach_name} added a habit for you`, viking: true,
+    openModal({ title: "COACH added a habit for you", viking: true,
       body: [`💪 ${ch.name}`, ...(ch.note ? [`“${ch.note}”`] : []),
         "It goes in your bonus habits. It earns points but never breaks your streak.",
-        `If you accept, ${ch.coach_name} can see which days you check off this habit, and nothing else.`],
+        `If you accept, COACH can see which days you check off this habit, and nothing else.`],
       actions: [{ label: "Accept", cls: "btn", run: () => void answer("accepted") }, { label: "No thanks", cls: "btn ghost", run: () => void answer("declined") }] });
   }
   // Coach side: send habits to members and see progress.
