@@ -44,7 +44,8 @@
       "padding:14px 16px;font-family:Nunito,Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:15px;line-height:1.4";
     var url = location.href;
     var body = android
-      ? 'For the best experience, open this in <b>Chrome</b>. Sign-in and payments work better there.'
+      ? 'For the best experience, open this in your phone\'s browser (like <b>Chrome</b> or <b>Samsung Internet</b>). Sign-in and payments work better there. ' +
+        'If the button doesn\'t work, tap <b>⋮</b> (top right) → <b>Open in browser</b>.'
       : 'For the best experience, open this in <b>Safari</b>: tap <b>•••</b> (top or bottom corner) → <b>Open in browser</b>. ' +
         'Sign-in, payments and adding the app to your Home Screen work there.';
     bar.innerHTML = '<div style="font-weight:800;font-size:16px;margin-bottom:4px">Open in your browser 🌐</div><div>' + body + '</div>' +
@@ -58,8 +59,9 @@
       row.appendChild(b); return b;
     }
     if (android) {
-      var open = btn("Open in Chrome", true);
-      open.href = "intent://" + url.replace(/^https?:\/\//, "") + "#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=" + encodeURIComponent(url) + ";end";
+      // No package name: Android opens the phone's default browser, whichever one it is (Chrome, Samsung Internet, Firefox...).
+      var open = btn("Open in browser", true);
+      open.href = "intent://" + url.replace(/^https?:\/\//, "") + "#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=" + encodeURIComponent(url) + ";end";
     } else {
       var copy = btn("Copy link", true); copy.href = "#";
       copy.addEventListener("click", function (e) {
