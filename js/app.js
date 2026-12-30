@@ -2545,7 +2545,7 @@
     const off = S.promo ? Math.round(100 - S.promo.cents / TRAIN_PRICE) : 0;
     $("train-price-note").textContent = S.promo ? `Promo ${S.promo.code}: ${off > 0 ? `${off}% off $${TRAIN_PRICE}` : "applied"}. On top of your app membership. Cancel anytime.` : "Monthly add-on. Cancel anytime.";
     $("train-signin").hidden = signedIn;
-    $("train-buy").hidden = !signedIn; $("train-promo-form").hidden = !signedIn; $("train-recheck").hidden = !signedIn;
+    $("train-buy").hidden = !signedIn; $("train-promo-form").hidden = !signedIn; $("train-promo-label").hidden = !signedIn; $("train-recheck").hidden = !signedIn;
     const want = !CAN_BUY && state.interest.programs && !state.interest.programs.removed;
     $("train-buy").textContent = want ? "You're on the list ✓" : `Unlock for ${$("train-price").textContent}`;
     $("train-buy").disabled = Boolean(want);
@@ -2630,17 +2630,24 @@
     $("cardio-form").addEventListener("submit", saveCardio);
     $("cardio-machine").addEventListener("change", () => { $("cardio-dist-unit").value = machineOf($("cardio-machine").value).per === 500 ? "m" : $("cardio-dist-unit").value; });
     $("train-pick").addEventListener("change", (e) => { const [kind, key] = e.target.value.split("|"); T().chart = { kind, key }; save(); renderTrainProgress(); });
-    $("train-promo-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const code = $("train-promo").value.trim().toUpperCase();
-      if (!code || !supabaseClient || !currentUser) return;
+    // Returns true when the code is valid and applied.
+    async function applyTrainPromo(code) {
+      if (!code || !supabaseClient || !currentUser) return false;
       const { data, error } = await supabaseClient.rpc("check_promo_code", { p_code: code, p_product: "programs" });
-      if (error) { showNotice("Couldn't check that code right now. Try again soon."); return; }
-      if (data === null || data === undefined) { showNotice("That code isn't valid."); return; }
+      if (error) { showNotice("Couldn't check that code right now. Try again soon."); return false; }
+      if (data === null || data === undefined) { showNotice(`The code ${code} isn't valid. Check the spelling, or clear the box to pay full price.`); return false; }
       T().promo = { code, cents: data }; save(); renderTrainLocked();
       say(`Code ${code} applied. Welcome to the family!`); viking?.cheer?.();
-    });
-    $("train-buy").addEventListener("click", () => {
+      return true;
+    }
+    $("train-promo-form").addEventListener("submit", (e) => { e.preventDefault(); void applyTrainPromo($("train-promo").value.trim().toUpperCase()); });
+    $("train-buy").addEventListener("click", async () => {
+      // A code typed but not applied yet gets applied first, so nobody pays full price by mistake.
+      const typed = $("train-promo").value.trim().toUpperCase();
+      if (typed && typed !== T().promo?.code) {
+        if (!(await applyTrainPromo(typed))) return;
+        if (CAN_BUY) { openModal({ title: `Code ${typed} applied ✅`, body: [`Your price is now ${$("train-price").textContent}.`], actions: [{ label: `Continue for ${$("train-price").textContent}`, cls: "btn gold", run: () => void startCheckout("programs", typed) }, { label: "Not now", cls: "btn ghost" }] }); return; }
+      }
       const S = T();
       if (CAN_BUY) { void startCheckout("programs", S.promo?.code); return; }
       state.interest.programs = { price: S.promo ? `$${S.promo.cents / 100}/mo with ${S.promo.code}` : `$${TRAIN_PRICE}/mo`, note: "From the Train tab", sent: false };
