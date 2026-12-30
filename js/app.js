@@ -1008,7 +1008,7 @@
       const tip = make("div", "goal-tip");
       tip.append(make("b", "", "💡 Just so you know"),
         make("p", "", `After you pick a goal you have ${GOAL_GRACE_DAYS} days to change your mind. Then it locks for ${GOAL_LOCK_DAYS} successful days, so pick one you can keep.`),
-        make("p", "", "You can always raise the bar (like 6 AM → 5 AM). Lowering it is allowed too, but restarts your count."));
+        make("p", "", "You can change it anytime. Lowering it keeps your progress. Raising the bar (like 6 AM → 5 AM) starts your count over at the new level."));
       rows.push(tip);
     }
     {
@@ -1034,7 +1034,7 @@
         });
         box.append(st);
       }
-      // Levels run hardest first. Raising the bar is always allowed; lowering a locked goal restarts its count.
+      // Levels run hardest first. Any level can be picked; raising the bar starts a fresh count at the new level.
       const seg = make("div", "seg"), order = Object.keys(def.levels), warn = make("p", "small-note locked");
       warn.hidden = true;
       Object.entries(def.levels).forEach(([lv, val]) => {
@@ -1042,14 +1042,14 @@
         const o = make("button", `opt${lv === g.level ? " on" : ""}`, label); o.type = "button";
         o.addEventListener("click", () => {
           picks[id].level = lv; seg.querySelectorAll(".opt").forEach((x) => x.classList.toggle("on", x === o));
-          const lower = lock.locked && order.indexOf(lv) > order.indexOf(g.level);
-          warn.hidden = !lower;
-          warn.textContent = lower ? `This lowers your goal. Your ${GOAL_LOCK_DAYS}-day count (${lock.won} so far) restarts when you save.` : "";
+          const higher = g.setOn && order.indexOf(lv) < order.indexOf(g.level);
+          warn.hidden = !higher;
+          warn.textContent = higher ? `This raises your goal. Your ${GOAL_LOCK_DAYS}-day count starts over at the new level when you save.` : "";
         });
         seg.append(o);
       });
       box.append(seg, warn);
-      const note = lock.locked ? `${lock.won} of ${GOAL_LOCK_DAYS} successful days. You can raise your goal anytime. Lowering it restarts the count.`
+      const note = lock.locked ? `${lock.won} of ${GOAL_LOCK_DAYS} successful days. You can change your goal anytime. Raising it starts the count over.`
         : lock.earned ? `You earned it: ${GOAL_LOCK_DAYS}+ successful days. Level up or adjust anytime.`
         : lock.grace ? `You can still change this for ${plural(lock.grace, "day")}. Then it locks for ${GOAL_LOCK_DAYS} successful days.`
         : `Pick your level. It locks for ${GOAL_LOCK_DAYS} successful days, so choose one you can keep.`;
@@ -1064,10 +1064,10 @@
         const t = today();
         for (const [id, p] of Object.entries(picks)) {
           const cur = state.goals[id] || {}, g = goalOf(id);
-          const order = Object.keys(GOALS[id].levels || {}), raised = goalLock(id).locked && order.indexOf(p.level) < order.indexOf(g.level);
+          const order = Object.keys(GOALS[id].levels || {}), lowered = cur.setOn && order.indexOf(p.level) > order.indexOf(g.level);
           const levelChanged = p.level !== g.level || !cur.setOn;
-          // Raising a locked goal keeps your progress; any other change starts a fresh count.
-          state.goals[id] = { ...cur, level: p.level, style: p.style, setOn: levelChanged && !raised ? t : cur.setOn };
+          // Lowering a goal keeps your progress; raising it (or a first pick) starts a fresh count.
+          state.goals[id] = { ...cur, level: p.level, style: p.style, setOn: levelChanged && !lowered ? t : cur.setOn };
         }
         if (weekText(weekPick) !== weekText(currentWeek())) setWeek(weekPick);
         state.goalsChosen = true; save(); refresh();
