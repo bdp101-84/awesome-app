@@ -503,9 +503,14 @@
         tick.setAttribute("aria-pressed", String(on)); tick.setAttribute("aria-label", `Mark ${h.name} done today`);
         tick.addEventListener("click", () => toggleHabit(h.id, tick));
         const name = make("div", "row-name"); name.append(make("span", "", h.name));
+        if (h.coachId) name.append(make("span", "tag coach-tag", `From ${h.coach}`));
         const hs = habitStreak(h.id); name.append(make("small", "", hs ? `🔥 ${plural(hs, "day")} streak` : "+10 pts"));
         const rm = make("button", "link-btn", "Remove"); rm.type = "button"; rm.setAttribute("aria-label", `Remove ${h.name}`);
-        rm.addEventListener("click", () => { state.habits = state.habits.filter((x) => x.id !== h.id); save(); refresh(); });
+        rm.addEventListener("click", () => {
+          if (h.coachId && !confirm(`Remove "${h.name}"? ${h.coach} will stop seeing your progress on it.`)) return;
+          if (h.coachId && supabaseClient && currentUser) void supabaseClient.rpc("respond_coach_habit", { p_id: h.coachId, p_status: "removed" });
+          state.habits = state.habits.filter((x) => x.id !== h.id); save(); refresh();
+        });
         row.append(tick, name, rm); g.append(row);
       }
       groups.append(g);
@@ -1741,7 +1746,7 @@
     currentDisplayName = data?.display_name || user.user_metadata?.display_name?.trim() || "";
     updateAuthUI();
     ACCESS.authReady = true; ACCESS.view = null; BACKUP.ready = true;
-    void syncBackup(); void checkAccess(); void pushChallengeJoin(); void syncPush();
+    void syncBackup(); void checkAccess(); void pushChallengeJoin(); void syncPush(); setTimeout(() => void loadCoachHabits(), 2500);
     setTimeout(async () => { if (LN) await nativePermission(); promptNotifications(); }, 5000);
     void checkTrainAccess(); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
     setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
@@ -1790,6 +1795,7 @@
         const [day, habit_id] = k.split("|");
         await supabaseClient.from("checkins").delete().eq("day", day).eq("habit_id", habit_id);
       }
+      await syncCoachHabitDays(days);
       const since = addDays(t, -31);
       const fz = await supabaseClient.from("freeze_days").select("day").gte("day", since);
       if (!fz.error) {
@@ -3341,6 +3347,98 @@
         "No nudges on finished, frozen or rest days."],
       actions: [{ label: "Turn on reminders", cls: "btn", run: () => void enableNotifications() }, { label: "Not now", cls: "btn ghost", run: () => showNotice("No problem. Turn them on anytime in Settings.") }] });
   }
+  // ---------------------------------------------------------------- coach habits
+  // A coach sends a habit; the member accepts or says no thanks. Accepted habits join the member's bonus habits,
+  // and the coach sees which days that one habit was checked off. Nothing else in the account is shared.
+  async function syncCoachHabitDays(days) {
+    const mine = state.habits.filter((h) => h.coachId);
+    if (!mine.length) return;
+    const ids = mine.map((h) => h.coachId);
+    const { data, error } = await supabaseClient.from("nn_coach_habit_days").select("habit_id, day").in("habit_id", ids).in("day", days);
+    if (error) return;
+    const server = new Set(data.map((r) => `${r.habit_id}|${r.day}`));
+    for (const h of mine) for (const d of days) {
+      const k = `${h.coachId}|${d}`, on = isDone(d, h.id);
+      if (on && !server.has(k)) await supabaseClient.from("nn_coach_habit_days").insert({ habit_id: h.coachId, day: d });
+      if (!on && server.has(k)) await supabaseClient.from("nn_coach_habit_days").delete().eq("habit_id", h.coachId).eq("day", d);
+    }
+  }
+  async function loadCoachHabits() {
+    if (!supabaseClient || !currentUser) return;
+    const { data, error } = await supabaseClient.rpc("my_coach_habits");
+    if (error || !Array.isArray(data)) return; // setup file not run yet
+    let changed = false;
+    for (const ch of data) {
+      const hid = `coach-${ch.id}`, local = state.habits.find((h) => h.id === hid);
+      if (ch.status === "accepted" && !local) { state.habits.push(coachHabit(ch)); changed = true; }
+      if (ch.status === "removed" && local) { state.habits = state.habits.filter((h) => h.id !== hid); changed = true; }
+    }
+    if (changed) { save(); refresh(); }
+    askCoachHabits(data.filter((ch) => ch.status === "pending"));
+  }
+  const coachHabit = (ch) => ({ id: `coach-${ch.id}`, name: ch.name, category: ch.category || "Health", coach: ch.coach_name || "your coach", coachId: ch.id, streak: 0, lastCompletedDate: null });
+  function askCoachHabits(list) {
+    if (!list.length) return;
+    if (!$("gate").hidden || !$("modal").hidden || !$("settings").hidden || TOUR_STATE.on || !state.goalsChosen) return setTimeout(() => askCoachHabits(list), 1500);
+    const [ch, ...rest] = list;
+    const answer = async (status) => {
+      const { error } = await supabaseClient.rpc("respond_coach_habit", { p_id: ch.id, p_status: status });
+      if (error) { showNotice("Couldn't save your answer. Try again in a minute."); return; }
+      if (status === "accepted" && !state.habits.some((h) => h.id === `coach-${ch.id}`)) { state.habits.push(coachHabit(ch)); save(); refresh(); say(`New habit from ${ch.coach_name}. Let's go!`); }
+      setTimeout(() => askCoachHabits(rest), 600);
+    };
+    openModal({ title: `${ch.coach_name} added a habit for you`, viking: true,
+      body: [`💪 ${ch.name}`, ...(ch.note ? [`“${ch.note}”`] : []),
+        "It goes in your bonus habits. It earns points but never breaks your streak.",
+        `If you accept, ${ch.coach_name} can see which days you check off this habit, and nothing else.`],
+      actions: [{ label: "Accept", cls: "btn", run: () => void answer("accepted") }, { label: "No thanks", cls: "btn ghost", run: () => void answer("declined") }] });
+  }
+  // Coach side: send habits to members and see progress.
+  async function openCoachHabits() {
+    const box = make("div", "ch-coach");
+    const form = make("form", "ch-coach-form");
+    const who = make("select", "field"); who.setAttribute("aria-label", "Member"); who.append(new Option("Loading members…", ""));
+    const name = make("input", "field"); name.placeholder = "Habit, e.g. 10 min mobility"; name.maxLength = 40; name.setAttribute("aria-label", "Habit");
+    const cat = make("select", "field"); cat.setAttribute("aria-label", "Category"); for (const c of ["Health", "Success", "Productivity"]) cat.append(new Option(c, c));
+    const note = make("input", "field"); note.placeholder = "Note for them (optional)"; note.maxLength = 200; note.setAttribute("aria-label", "Note");
+    const send = make("button", "btn gold block", "Send habit"); send.type = "submit";
+    form.append(who, name, cat, note, send);
+    const list = make("ul", "ch-coach-list");
+    box.append(make("p", "sub", "They'll get a note in the app to accept it. Once they accept, you see their progress on that habit only."), form, make("h3", "", "Habits you've sent"), list);
+    const load = async () => {
+      const { data, error } = await supabaseClient.rpc("coach_habit_progress");
+      list.replaceChildren();
+      if (error) { list.append(make("li", "sub", "Coach habits aren't set up yet. Run supabase-coach-habits.sql in Supabase.")); return; }
+      if (!data.length) list.append(make("li", "sub", "Nothing sent yet."));
+      for (const r of data) {
+        const li = make("li");
+        const status = r.status === "accepted" ? `✅ ${r.last7}/7 days this week · ${r.last30}/30 days` : r.status === "pending" ? "⏳ Waiting for them to accept" : "Said no thanks";
+        li.append(make("b", "", `${r.display_name}: ${r.name}`), make("span", "sub", status));
+        if (r.status !== "declined") {
+          const rm = make("button", "link-btn", "Take back"); rm.type = "button";
+          rm.addEventListener("click", async () => { if (!confirm(`Take back "${r.name}" from ${r.display_name}?`)) return; await supabaseClient.rpc("coach_remove_habit", { p_id: r.id }); void load(); });
+          li.append(rm);
+        }
+        list.append(li);
+      }
+    };
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!who.value) { showNotice("Pick a member first."); return; }
+      if (!name.value.trim()) { showNotice("Name the habit."); return; }
+      send.disabled = true;
+      const { error } = await supabaseClient.rpc("coach_send_habit", { p_user: who.value, p_name: name.value.trim(), p_category: cat.value, p_note: note.value.trim() });
+      send.disabled = false;
+      if (error) { showNotice(`Couldn't send: ${error.message}`); return; }
+      say(`Sent! ${who.selectedOptions[0].textContent} will see it next time they open the app.`);
+      name.value = ""; note.value = ""; void load();
+    });
+    openModal({ title: "Client habits", body: box, actions: [{ label: "Done", cls: "btn ghost" }] });
+    const m = await supabaseClient.rpc("coach_train_members");
+    who.replaceChildren(new Option(m.error || !m.data.length ? "No members yet" : "Pick a member", ""), ...(m.data || []).map((x) => new Option(x.display_name, x.user_id)));
+    void load();
+  }
+  $("coach-habits").addEventListener("click", () => void openCoachHabits());
   $("ch-join").addEventListener("click", () => void joinChallenge());
   $("ch-share").addEventListener("click", (e) => void shareCard(e.currentTarget.dataset.kind || "day"));
   $("board-mode")?.addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o || o.dataset.mode === boardMode) return; boardMode = o.dataset.mode; if (supabaseClient && currentUser) loadLeaderboard().catch((er) => console.warn("Leaderboard not loaded:", er?.message || er)); });

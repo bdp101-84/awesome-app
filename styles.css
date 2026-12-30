@@ -681,3 +681,12 @@ body.touring { overflow: hidden; }
 .goal-tip { text-align: left; background: #fff8e1; border: 2px solid #ffd666; border-radius: 14px; padding: 10px 14px; margin: 4px 0 12px; }
 .goal-tip b { display: block; color: #8a6100; margin-bottom: 4px; }
 .goal-tip p { margin: 4px 0 0; font-size: .92em; color: #5c4600; line-height: 1.35; }
+
+/* Coach habits */
+.coach-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.tag.coach-tag { background: #e8f0ff; color: #2456b8; margin-left: 6px; font-size: .72em; }
+.ch-coach { text-align: left; }
+.ch-coach-form { display: grid; gap: 8px; margin: 10px 0 14px; }
+.ch-coach-list { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 8px; }
+.ch-coach-list li { display: grid; gap: 2px; padding: 10px 12px; border: 2px solid var(--line, #e3e8f2); border-radius: 12px; }
+.ch-coach-list li .link-btn { justify-self: start; }
