@@ -2838,12 +2838,19 @@
     document.querySelectorAll("#b-aud .opt").forEach((o) => o.classList.toggle("on", o.dataset.aud === builder.aud));
     const ppl = $("b-people"); ppl.hidden = builder.aud !== "some"; ppl.replaceChildren();
     if (builder.aud === "some") {
-      if (!builder.members.length) ppl.append(make("p", "sub", "No members with Train yet."));
+      if (!builder.members.length) ppl.append(make("p", "sub", "No one else has signed up yet."));
+      else ppl.append(make("p", "sub", "Everyone with an account. People you pick get this program in their Train tab, even without buying Train."));
+      const find = make("input", "field"); find.type = "search"; find.placeholder = "Search by name"; find.setAttribute("aria-label", "Search people");
+      if (builder.members.length > 8) ppl.append(find);
+      const lines = [];
       for (const m of builder.members) {
         const l = make("label", "check-line"); const c = make("input"); c.type = "checkbox"; c.value = m.user_id; c.checked = builder.people.includes(m.user_id);
         c.addEventListener("change", () => { builder.people = c.checked ? [...new Set([...builder.people, m.user_id])] : builder.people.filter((x) => x !== m.user_id); });
-        l.append(c, document.createTextNode(` ${m.display_name}`)); ppl.append(l);
+        l.append(c, document.createTextNode(` ${m.display_name}`));
+        if (m.has_train) { const t = make("small", "sub", "· has Train"); t.style.cssText = "display:inline;margin-left:6px"; l.append(t); }
+        ppl.append(l); lines.push([l, String(m.display_name).toLowerCase()]);
       }
+      find.addEventListener("input", () => { const q = find.value.trim().toLowerCase(); for (const [l, n] of lines) l.hidden = Boolean(q) && !n.includes(q) && !l.querySelector("input").checked; });
     }
     // calendar
     const p = S.programs.find((x) => x.id === builder.pid);
