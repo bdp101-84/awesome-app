@@ -2312,14 +2312,30 @@
     if (!p.length || p.length > 3 || p.some((n) => !Number.isFinite(n) || n < 0) || p.slice(1).some((n) => n >= 60)) return null;
     return p.reduce((a, n) => a * 60 + n, 0) || null;
   };
-  // The iPhone number pad has no ":" key, so time boxes add the colons as you type: 8 → 8, 836 → 8:36, 10230 → 1:02:30.
+  // Time entry as three small boxes (hr, min, sec), so nobody has to type colons. The original input stays,
+  // hidden, and always holds the time as h:mm:ss or m:ss for the code that reads it. Returns the wrapper to show.
   function timeBox(input) {
-    input.inputMode = "numeric"; input.autocomplete = "off";
-    input.addEventListener("input", () => {
-      const d = input.value.replace(/\D/g, "").slice(0, 6);
-      input.value = d.length <= 2 ? d : d.length <= 4 ? `${d.slice(0, -2)}:${d.slice(-2)}` : `${d.slice(0, -4)}:${d.slice(-4, -2)}:${d.slice(-2)}`;
-    });
-    return input;
+    const wrap = make("div", "time-split");
+    const box = (ph, max) => { const x = make("input", "field"); x.type = "number"; x.inputMode = "numeric"; x.min = "0"; x.max = String(max); x.placeholder = ph; x.setAttribute("aria-label", ph === "hr" ? "Hours" : ph === "min" ? "Minutes" : "Seconds"); return x; };
+    const h = box("hr", 99), m = box("min", 999), sec = box("sec", 59);
+    const fill = () => {
+      const p = String(input.value || "").split(":").map(Number);
+      const [hh, mm, ss] = p.length === 3 ? p : p.length === 2 ? [0, p[0], p[1]] : [0, 0, 0];
+      h.value = hh || ""; m.value = input.value ? String(mm || 0) : ""; sec.value = input.value ? String(ss || 0) : "";
+    };
+    const sync = () => {
+      if (!h.value && !m.value && !sec.value) { input.value = ""; return; }
+      const hh = Math.max(0, Math.floor(Number(h.value) || 0)), mm = Math.max(0, Math.floor(Number(m.value) || 0)), ss = Math.max(0, Math.floor(Number(sec.value) || 0));
+      input.value = hh ? `${hh}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${mm}:${String(ss).padStart(2, "0")}`;
+    };
+    for (const x of [h, m, sec]) x.addEventListener("input", sync);
+    input.hidden = true; input.tabIndex = -1;
+    input.addEventListener("timebox-refresh", fill);
+    if (input.parentNode) input.replaceWith(wrap);
+    const lbl = (t) => make("span", "time-unit", t);
+    wrap.append(input, h, lbl("hr"), m, lbl("min"), sec, lbl("sec"));
+    fill();
+    return wrap;
   }
   const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2).replace(/\.?0+$/, "")} km` : `${Math.round(m)} m`);
   // Program cardio can be set and logged in meters, kilometers, miles or calories.
@@ -2779,11 +2795,12 @@
         el.append(sets); inputs.push({ i, it, rows, sets });
       } else if (it.t === "cardio") {
         const num = (ph, val) => { const x = make("input", "field"); x.type = "number"; x.min = "0"; x.step = "any"; x.inputMode = "decimal"; x.placeholder = ph; x.value = val ?? ""; x.setAttribute("aria-label", ph); return x; };
-        const time = timeBox(make("input", "field")); time.placeholder = "Time, e.g. 7:45"; time.value = prev?.s ? fmtSecs(prev.s) : ""; time.setAttribute("aria-label", "Time");
+        const time = make("input", "field"); time.value = prev?.s ? fmtSecs(prev.s) : ""; time.setAttribute("aria-label", "Time");
+        const timeUI = timeBox(time);
         if (it.unit === "cal") {
           // A calorie target (e.g. 50 cal on the air bike): log calories and time.
           const cal = num("Calories", prev?.cal ?? "");
-          const row = make("div", "date-row"); row.append(cal, time); el.append(row); inputs.push({ i, it, cal, time });
+          const row = make("div", "date-row"); row.append(cal, timeUI); el.append(row); inputs.push({ i, it, cal, time });
         } else {
           const u0 = prev?.u || it.unit || "m";
           const unit = make("select", "field"); unit.setAttribute("aria-label", "Distance unit");
@@ -2791,7 +2808,7 @@
           const dist = num("Distance", prev?.m ? trimNum(fromMeters(prev.m, u0)) : "");
           const cal = num("Calories (optional)", prev?.cal ?? "");
           const dwrap = make("div", "dist-row"); dwrap.append(dist, unit);
-          const row = make("div", "date-row"); row.append(dwrap, time);
+          const row = make("div", "date-row"); row.append(dwrap, timeUI);
           el.append(row, cal); inputs.push({ i, it, dist, unit, cal, time });
         }
       }

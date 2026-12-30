@@ -690,3 +690,8 @@ body.touring { overflow: hidden; }
 .ch-coach-list { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 8px; }
 .ch-coach-list li { display: grid; gap: 2px; padding: 10px 12px; border: 2px solid var(--line, #e3e8f2); border-radius: 12px; }
 .ch-coach-list li .link-btn { justify-self: start; }
+
+/* Time entry: hr / min / sec boxes */
+.time-split { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+.time-split .field { width: 3.6em; min-width: 0; flex: 1 1 0; text-align: center; padding-left: 4px; padding-right: 4px; }
+.time-split .time-unit { font-size: .8em; color: var(--muted, #6b7891); font-weight: 700; margin-right: 4px; }
