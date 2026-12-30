@@ -2504,7 +2504,8 @@
   function renderTrainLocked() {
     const S = T(), signedIn = Boolean(currentUser);
     $("train-price").textContent = S.promo ? `$${(S.promo.cents / 100).toFixed(0)}/month` : `$${TRAIN_PRICE}/month`;
-    $("train-price-note").textContent = S.promo ? `Promo ${S.promo.code} applied. That's on top of your app membership.` : "Monthly add-on. Cancel anytime.";
+    const off = S.promo ? Math.round(100 - S.promo.cents / TRAIN_PRICE) : 0;
+    $("train-price-note").textContent = S.promo ? `Promo ${S.promo.code}: ${off > 0 ? `${off}% off $${TRAIN_PRICE}` : "applied"}. On top of your app membership. Cancel anytime.` : "Monthly add-on. Cancel anytime.";
     $("train-signin").hidden = signedIn;
     $("train-buy").hidden = !signedIn; $("train-promo-form").hidden = !signedIn; $("train-recheck").hidden = !signedIn;
     const want = !CAN_BUY && state.interest.programs && !state.interest.programs.removed;
