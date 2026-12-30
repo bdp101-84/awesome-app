@@ -2304,7 +2304,23 @@
   const e1rm = (kg, reps) => (reps <= 1 ? kg : kg * (1 + reps / 30));
   const moveKey = (s) => s.trim().toLowerCase().replace(/\s+/g, " ");
   const fmtSecs = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
-  const parseTime = (v) => { const p = String(v).trim().split(":").map(Number); if (!p.length || p.some((n) => !Number.isFinite(n) || n < 0)) return null; return p.reduce((a, n) => a * 60 + n, 0) || null; };
+  // Times can be typed with or without colons: "8:36", "836" (8:36), "1:02:30", "10230" (1:02:30), "8" (8 minutes).
+  const parseTime = (v) => {
+    let t = String(v).trim().replace(/[.,;\s]/g, ":");
+    if (/^\d+$/.test(t)) t = t.length <= 2 ? `${t}:00` : t.length <= 4 ? `${t.slice(0, -2)}:${t.slice(-2)}` : `${t.slice(0, -4)}:${t.slice(-4, -2)}:${t.slice(-2)}`;
+    const p = t.split(":").map(Number);
+    if (!p.length || p.length > 3 || p.some((n) => !Number.isFinite(n) || n < 0) || p.slice(1).some((n) => n >= 60)) return null;
+    return p.reduce((a, n) => a * 60 + n, 0) || null;
+  };
+  // The iPhone number pad has no ":" key, so time boxes add the colons as you type: 8 → 8, 836 → 8:36, 10230 → 1:02:30.
+  function timeBox(input) {
+    input.inputMode = "numeric"; input.autocomplete = "off";
+    input.addEventListener("input", () => {
+      const d = input.value.replace(/\D/g, "").slice(0, 6);
+      input.value = d.length <= 2 ? d : d.length <= 4 ? `${d.slice(0, -2)}:${d.slice(-2)}` : `${d.slice(0, -4)}:${d.slice(-4, -2)}:${d.slice(-2)}`;
+    });
+    return input;
+  }
   const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2).replace(/\.?0+$/, "")} km` : `${Math.round(m)} m`);
   // Program cardio can be set and logged in meters, kilometers, miles or calories.
   const CARDIO_UNITS = { m: "Meters", km: "Kilometers", mi: "Miles", cal: "Calories" };
@@ -2594,6 +2610,7 @@
       $("lift-sets").append(setRow(r, w)); numberSets();
     });
     $("lift-form").addEventListener("submit", saveLift);
+    timeBox($("cardio-time"));
     $("cardio-form").addEventListener("submit", saveCardio);
     $("cardio-machine").addEventListener("change", () => { $("cardio-dist-unit").value = machineOf($("cardio-machine").value).per === 500 ? "m" : $("cardio-dist-unit").value; });
     $("train-pick").addEventListener("change", (e) => { const [kind, key] = e.target.value.split("|"); T().chart = { kind, key }; save(); renderTrainProgress(); });
@@ -2762,7 +2779,7 @@
         el.append(sets); inputs.push({ i, it, rows, sets });
       } else if (it.t === "cardio") {
         const num = (ph, val) => { const x = make("input", "field"); x.type = "number"; x.min = "0"; x.step = "any"; x.inputMode = "decimal"; x.placeholder = ph; x.value = val ?? ""; x.setAttribute("aria-label", ph); return x; };
-        const time = make("input", "field"); time.inputMode = "numeric"; time.placeholder = "Time, e.g. 7:45"; time.value = prev?.s ? fmtSecs(prev.s) : ""; time.setAttribute("aria-label", "Time");
+        const time = timeBox(make("input", "field")); time.placeholder = "Time, e.g. 7:45"; time.value = prev?.s ? fmtSecs(prev.s) : ""; time.setAttribute("aria-label", "Time");
         if (it.unit === "cal") {
           // A calorie target (e.g. 50 cal on the air bike): log calories and time.
           const cal = num("Calories", prev?.cal ?? "");
