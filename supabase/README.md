@@ -68,3 +68,11 @@ Point costs and days live in `nn_reward_rule` (SQL) and `REWARDS` (js/app.js); k
 - iPhone: `npm run ios`, then run in Xcode. Apple Health needs the HealthKit capability (already set in `ios/App/App/App.entitlements`).
 - Android: `npm run android`, then run in Android Studio. Needs Node 24+ and Android Studio installed.
 - Before the Play Store: the Health plugin adds Health Connect permissions on Android. Either add Health Connect support or remove those permissions, or Google will ask why they're there.
+
+# Push reminders (website and home-screen app)
+
+The iPhone and Android apps schedule reminders on the phone. On the website, and in the app added to an iPhone home screen (iOS 16.4+), the server sends them as web push notifications, so they arrive even when the app is closed.
+
+1. Run [`supabase-push.sql`](../supabase-push.sql) in the SQL Editor. It turns on Cron, makes the private tables and runs the reminder job every 15 minutes.
+2. Create the `push-reminders` Edge Function from `supabase/functions/push-reminders/index.ts` and turn **off** JWT verification (the cron job can't sign in; the function checks a private key from the database instead). No new secrets: it uses `APP_ORIGIN`, and makes its own push keys the first time.
+3. In the app: Settings > Allow phone/desktop notifications. You should get a "Reminders are on" notification.

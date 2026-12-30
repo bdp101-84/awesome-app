@@ -829,7 +829,7 @@
 
   function refresh() {
     G = compute();
-    renderTop(); renderToday(); renderChallenge(); renderSaga(); renderBody(); renderTrain(); renderRewards(); renderSeason(); renderReminder(); scheduleNative(); queueSync();
+    renderTop(); renderToday(); renderChallenge(); renderSaga(); renderBody(); renderTrain(); renderRewards(); renderSeason(); renderReminder(); scheduleNative(); schedulePush(); queueSync();
   }
 
   // ---------------------------------------------------------------- actions
@@ -1534,7 +1534,7 @@
     renderTimeLeft(); renderReminder();
     const t = today(), left = REQUIRED_IDS.filter((id) => !isDone(t, id)).length;
     if (!$("reminder-banner").hidden && !worriedShown && viking) { worriedShown = true; viking.worried(); say("Hurry! The day's slipping away and your oath isn't done."); }
-    if (!left || isExcused(t) || !state.settings.reminders || LN) return;
+    if (!left || isExcused(t) || !state.settings.reminders || LN || pushOn) return;
     const now = new Date(), due = nudgesFor(t, left).filter((n) => n.at <= now).pop();
     if (!due) return;
     const key = `${t}|${due.key}`;
@@ -1595,6 +1595,52 @@
     } catch (e) { console.warn("Phone reminders failed", e); }
   }
 
+  // Website / home-screen app: the server sends the nudges (web push), so they arrive even when the app is closed.
+  // On iPhone this works once the app is added to the home screen (iOS 16.4 or later).
+  const PUSH_OK = !window.Capacitor?.isNativePlatform?.() && window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  let pushOn = false, pushSent = "";
+  const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+  async function pushSubscription(create) {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return null;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub && create) {
+      const { data, error } = await supabaseClient.functions.invoke("push-reminders", { body: { action: "key" } });
+      if (error || !data?.publicKey) throw error || new Error("No push key");
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64u(data.publicKey) });
+    }
+    return sub;
+  }
+  // Days with no nudges: frozen, rest, sick and finished days.
+  function pushSkipDays() {
+    const t = today(), out = [];
+    for (let i = 0; i < 30; i++) { const d = addDays(t, i); if (isExcused(d) || isPerfect(d)) out.push(d); }
+    return out;
+  }
+  async function syncPush(create = false) {
+    if (!PUSH_OK || !supabaseClient || !currentUser || Notification.permission !== "granted") { pushOn = false; return false; }
+    try {
+      const sub = await pushSubscription(create || state.settings.reminders);
+      if (!sub) { pushOn = false; return false; }
+      const j = sub.toJSON();
+      const args = { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+        p_remind_at: state.settings.reminderTime || "19:00", p_enabled: !!state.settings.reminders, p_skip_days: pushSkipDays() };
+      const key = JSON.stringify(args);
+      if (key !== pushSent) { const { error } = await supabaseClient.rpc("push_subscribe", args); if (error) throw error; pushSent = key; }
+      pushOn = !!state.settings.reminders;
+      return true;
+    } catch (e) { console.warn("Push reminders not set up:", e?.message || e); pushOn = false; return false; }
+  }
+  function schedulePush() {
+    if (!PUSH_OK || !currentUser) return;
+    clearTimeout(schedulePush.t);
+    schedulePush.t = setTimeout(() => void syncPush(), 1500);
+  }
+  async function pushSignOut() {
+    try { const sub = PUSH_OK && await pushSubscription(false); if (sub) await supabaseClient.rpc("push_unsubscribe", { p_endpoint: sub.endpoint }); } catch (e) { console.warn(e); }
+    pushOn = false; pushSent = "";
+  }
+
   function renderNotifyStatus() {
     const s = $("notify-status"), btn = $("enable-notifications");
     if (LN) {
@@ -1604,7 +1650,8 @@
       return;
     }
     if (!("Notification" in window)) { s.textContent = "This browser can't show notifications. Add the app to your home screen first."; btn.hidden = true; return; }
-    if (Notification.permission === "granted") { s.textContent = "Notifications are on for this device."; btn.hidden = true; }
+    if (Notification.permission === "granted" && pushOn) { s.textContent = "Reminders are on, even when the app is closed."; btn.hidden = true; }
+    else if (Notification.permission === "granted") { s.textContent = "Notifications are on for this device."; btn.hidden = !PUSH_OK || !currentUser; }
     else if (Notification.permission === "denied") { s.textContent = "Notifications are blocked. Turn them on in your browser settings."; btn.hidden = true; }
     else { s.textContent = "A nudge if your non-negotiables aren't done."; btn.hidden = false; }
   }
@@ -1679,7 +1726,7 @@
     currentDisplayName = data?.display_name || user.user_metadata?.display_name?.trim() || "";
     updateAuthUI();
     ACCESS.authReady = true; ACCESS.view = null; BACKUP.ready = true;
-    void syncBackup(); void checkAccess(); void pushChallengeJoin();
+    void syncBackup(); void checkAccess(); void pushChallengeJoin(); void syncPush();
     void checkTrainAccess(); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
     setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
     try { await loadLeaderboard(); } catch (e) { console.warn("Leaderboard not loaded:", e?.message || e); }
@@ -1839,6 +1886,7 @@
   }
   async function signOut() {
     try {
+      await pushSignOut();
       const { error } = await supabaseClient.auth.signOut();
       if (error) throw error;
       currentUser = null; currentDisplayName = ""; hasJoined = false; clearChat(); updateAuthUI(); if (state.train) { state.train.access = { ok: false, checked: null }; state.train.coach = false; state.train.prog = null; builder.open = false; save(); renderTrain(); } state.subs = { list: [], checked: null }; state.access = null; clearTimeout(BACKUP.t); save(); renderAddons(); renderGate();
@@ -2200,8 +2248,8 @@
   }
   $("close-settings").addEventListener("click", () => ($("settings").hidden = true));
   $("settings").addEventListener("click", (e) => { if (e.target.id === "settings") $("settings").hidden = true; });
-  $("reminders-on").addEventListener("change", (e) => { state.settings.reminders = e.target.checked; save(); renderReminder(); scheduleNative(); });
-  $("reminder-time").addEventListener("change", (e) => { state.settings.reminderTime = e.target.value || "19:00"; save(); renderReminder(); scheduleNative(); });
+  $("reminders-on").addEventListener("change", (e) => { state.settings.reminders = e.target.checked; save(); renderReminder(); scheduleNative(); schedulePush(); });
+  $("reminder-time").addEventListener("change", (e) => { state.settings.reminderTime = e.target.value || "19:00"; save(); renderReminder(); scheduleNative(); schedulePush(); });
   $("sound-on").addEventListener("change", (e) => { state.settings.sound = e.target.checked; save(); });
   // Compact view: smaller Viking, tighter cards, two habits per row, so more fits on a phone screen.
   const applyCompact = () => document.body.classList.toggle("compact", !!state.settings.compact);
@@ -2209,8 +2257,13 @@
   applyCompact();
   $("enable-notifications").addEventListener("click", async () => {
     if (LN) { await askNativePermission(); $("reminders-on").checked = state.settings.reminders; renderNotifyStatus(); return; }
-    try { const p = await Notification.requestPermission(); if (p === "granted") { state.settings.reminders = true; $("reminders-on").checked = true; save(); } }
-    catch (e) { console.warn(e); }
+    try {
+      const p = await Notification.requestPermission();
+      if (p === "granted") {
+        state.settings.reminders = true; $("reminders-on").checked = true; save();
+        if (await syncPush(true)) void supabaseClient.functions.invoke("push-reminders", { body: { action: "test" } }).catch(() => {});
+      }
+    } catch (e) { console.warn(e); }
     renderNotifyStatus();
   });
 

@@ -13,6 +13,12 @@ self.addEventListener("fetch", (e) => {
     }).catch(() => caches.match(req).then((hit) => hit || caches.match("./")))
   );
 });
+// Reminders sent by the server (web push).
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : "" }; }
+  e.waitUntil(self.registration.showNotification(d.title || "Non Negotiables", { body: d.body || "", icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: d.tag || "daily-reminder" }));
+});
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
