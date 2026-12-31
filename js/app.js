@@ -53,7 +53,7 @@
   const ADDONS = [
     { id: "coach-weekly", name: "Weekly coach check-ins", price: 5, desc: "Every week a coach reviews your progress, cheers your wins and keeps you accountable.", icon: "pen" },
     { id: "consult-monthly", name: "Monthly 1-on-1 consult", price: 100, desc: "A 45-minute video call each month to set goals and fix what's stuck. Pick a time that works for you.", icon: "heart", booking: true },
-    { id: "programs", name: "Workout programs", price: 100, desc: "Personalized programming: workouts built for you by your coach, ready in the Train tab every day with sets, reps and demo videos. Logging lifts and cardio stays free for every member.", icon: "run" },
+    { id: "programs", name: "Workout programs", price: 100, desc: "Workout programs from your coach, personalized to your goals and the equipment you have access to, automated weekly accountability check-ins and a monthly 15-minute check-in with your coach. Logging lifts and cardio, PR alerts and progress charts come with every membership.", icon: "run" },
     { id: "meals", name: "Meal plans", price: 100, desc: "Simple weekly meals and grocery lists that fit your goals.", icon: "meal" },
     { id: "bundle", name: "The full Viking bundle", price: 200, desc: "All four: weekly check-ins, a monthly 1-on-1, workout programs and meal plans.", icon: "chest", bundle: true }
   ];
@@ -2569,7 +2569,8 @@
     for (const id of ["lift-date", "cardio-date"]) { if (!$(id).value) $(id).value = today(); $(id).max = today(); }
     if (!$("lift-sets").children.length) { $("lift-sets").append(setRow(), setRow(), setRow()); numberSets(); }
     $("lift-sets").querySelectorAll("input[aria-label=Weight]").forEach((i) => (i.placeholder = `Weight (${state.body.unit})`));
-    renderTrainWeek(); renderTrainCardio(); renderTrainProgress(); renderTrainHistory();
+    $("train-week").hidden = !paid; if (paid) renderTrainWeek();
+    renderTrainCardio(); renderTrainProgress(); renderTrainHistory();
     renderBuilder();
   }
 
@@ -3515,7 +3516,7 @@
     { view: "train", sel: ["#levelup-panel"], title: "Level up", text: "More ways to train with us: weekly coach check-ins, a monthly 1-on-1, workout programs, meal plans, or the full Viking bundle to save." },
     { view: "train", sel: ["#train-mode"], title: "Train: pick your workout 💪", text: "Strength logs lifts. Cardio logs runs, rows, bikes and races. Both are free for members. Program is personalized programming from your coach, a monthly add-on (promo codes welcome)." },
     { view: "train", sel: ["#program-box:not([hidden])", "#lift-form:not([hidden])", "#cardio-form:not([hidden])"], title: "Log it", text: "Enter your sets, reps and weight, or distance and time for cardio. Tick \u201cPart of my program\u201d so your coach sees it. New PRs trigger an alert automatically." },
-    { view: "train", sel: ["#train-week"], title: "Weekly check-in", text: "Once a week, rate your training, share your biggest win and set next week's focus. It keeps you accountable and your coach in the loop." },
+    { view: "train", if: () => hasTrain(), sel: ["#train-week"], title: "Weekly check-in", text: "Once a week, rate your training, share your biggest win and set next week's focus. It keeps you accountable and your coach in the loop." },
     { view: "train", sel: ["#train-progress:not([hidden])", "#train-cardio:not([hidden])", ".panel:has(> #train-history)", "#train-history"], title: "PRs and progress", text: "Every lift and machine gets its own progress chart, PR list and race results. Your history is saved below." },
     { view: "train", if: () => hasTrain() && Boolean(T().coach), sel: ["#train-coach"], title: "Coach tools", text: "Open the Program builder to write programs, add YouTube demo videos and see every member's results." },
     { view: "rewards", sel: ["#milestones", "#view-rewards .panel"], title: "Viking rewards", text: "Automatic shout-outs at 7 days, 30 days and every month after. Keep going and redeem your points for a sticker pack at 180 days and a T-shirt at 365." },
