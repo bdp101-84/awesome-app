@@ -52,7 +52,7 @@
   const COMEBACK_LINES = ["Every Viking falls.", "Legends are the ones who get back up.", "Today doesn't define you.", "Tomorrow, you rise again. Skål!"];
   const ADDONS = [
     { id: "coach-weekly", name: "Weekly coach check-ins", price: 5, desc: "Every week a coach reviews your progress, cheers your wins and keeps you accountable.", icon: "pen" },
-    { id: "consult-monthly", name: "Monthly 1-on-1 consult", price: 100, desc: "A 45-minute video call each month to set goals and fix what's stuck. Pick a time that works for you.", icon: "heart", booking: true },
+    { id: "consult-monthly", name: "Monthly 1-on-1 consult", price: 100, desc: "A full 45-minute video call each month to dig into goals, nutrition, mindset and what's stuck. Deeper than the quick 15-minute check-in in Workout programs. Pick a time that works for you.", icon: "heart", booking: true },
     { id: "programs", name: "Workout programs", price: 100, desc: "Workout programs from your coach, personalized to your goals and the equipment you have access to, automated weekly accountability check-ins and a monthly 15-minute check-in with your coach. Logging lifts and cardio, PR alerts and progress charts come with every membership.", icon: "run" },
     { id: "meals", name: "Meal plans", price: 100, desc: "Simple weekly meals and grocery lists that fit your goals.", icon: "meal" },
     { id: "bundle", name: "The full Viking bundle", price: 200, desc: "All four: weekly check-ins, a monthly 1-on-1, workout programs and meal plans.", icon: "chest", bundle: true }
