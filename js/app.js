@@ -22,9 +22,9 @@
   ];
   const REQUIRED_IDS = REQUIRED_HABITS.map((h) => h.id);
   // Personal goals for some non-negotiables. A goal locks for 99 successful days (with 3 days to change your mind).
-  const LEVEL_NAMES = { advanced: "Advanced", intermediate: "Intermediate", beginner: "Beginner", slacker: "Slacker rising", bruh: "Bruhhhh Really (wake up my bro Samer)" };
+  const LEVEL_NAMES = { advanced: "Advanced", intermediate: "Intermediate", beginner: "Beginner", steady: "Steady riser", slacker: "Slacker rising", bruh: "Bruhhhh Really (wake up my bro Samer)" };
   const GOALS = {
-    "required-wake-up-early": { kind: "wake", levels: { advanced: "04:00", intermediate: "05:00", beginner: "06:00", slacker: "08:00", bruh: "09:00" }, blurb: { beginner: "Still crushing it", slacker: "Hey, you're up. That counts.", bruh: "Bruhhhh. Really? Fine, it still counts." } },
+    "required-wake-up-early": { kind: "wake", levels: { advanced: "04:00", intermediate: "05:00", beginner: "06:00", steady: "07:00", slacker: "08:00", bruh: "09:00" }, blurb: { beginner: "Still crushing it", steady: "Up with the sun. Solid.", slacker: "Hey, you're up. That counts.", bruh: "Bruhhhh. Really? Fine, it still counts." } },
     "required-read": { kind: "timer", levels: { advanced: 20, intermediate: 15, beginner: 10 }, styles: ["Read", "Audiobook", "Podcast", "Journal"], title: "Read, listen or journal" },
     "required-stretch": { kind: "timer", fixed: 10 },
     "required-meditate": { kind: "timer", levels: { advanced: 10, beginner: 5 }, styles: ["Meditate", "Sit still"], title: "Meditate or sit still" },
