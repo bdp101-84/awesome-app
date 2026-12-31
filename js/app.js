@@ -2274,6 +2274,9 @@
   $("reminder-time").addEventListener("change", (e) => { state.settings.reminderTime = e.target.value || "19:00"; save(); renderReminder(); scheduleNative(); schedulePush(); });
   $("sound-on").addEventListener("change", (e) => { state.settings.sound = e.target.checked; save(); });
   // Compact view: smaller Viking, tighter cards, two habits per row, so more fits on a phone screen.
+  // The challenge card sits under the 8 non-negotiables so the list starts on the first screen.
+  // Cards that come and go (check-in, note to self, Apple Health, the challenge) sit under the list too.
+  if ($("nn-list")) { let after = $("nn-list"); for (const id of ["checkin-due", "note-reminder", "health-card", "challenge-card"]) { const el = $(id); if (el) { after.after(el); after = el; } } }
   const applyCompact = () => document.body.classList.toggle("compact", !!state.settings.compact);
   $("compact-on").addEventListener("change", (e) => { state.settings.compact = e.target.checked; save(); applyCompact(); });
   applyCompact();
