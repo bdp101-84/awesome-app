@@ -734,3 +734,10 @@ body.touring { overflow: hidden; }
   #view-today .bar { display: none; }
   #view-today .panel-head .btn { min-height: 38px; padding: 4px 12px; font-size: 15px; }
 }
+
+/* Sick or freeze days */
+.freeze-choose { display: grid; gap: 10px; text-align: left; }
+.freeze-choice { display: grid; justify-items: start; text-align: left; gap: 2px; padding: 12px 16px; min-height: 64px; }
+.freeze-choice b { font-size: 17px; }
+.freeze-choice small { font-weight: 700; opacity: .85; font-size: 13.5px; }
+.freeze-choose #freeze-panel { margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; }

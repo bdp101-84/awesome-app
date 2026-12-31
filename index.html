@@ -53,7 +53,7 @@
 
   <nav class="tabs" aria-label="Sections">
     <a class="tab" href="#today" data-view="today"><svg class="icon"><use href="#i-home"/></svg>Today</a>
-    <a class="tab" href="#saga" data-view="saga"><svg class="icon"><use href="#i-map"/></svg>Saga</a>
+    <a class="tab" href="#saga" data-view="saga"><svg class="icon"><use href="#i-map"/></svg>Progress</a>
     <a class="tab" href="#body" data-view="body"><svg class="icon"><use href="#i-scale"/></svg>Body</a>
     <a class="tab" href="#train" data-view="train"><svg class="icon"><use href="#i-dumbbell"/></svg>Train</a>
     <a class="tab" href="#rewards" data-view="rewards"><svg class="icon"><use href="#i-shield"/></svg>Rewards</a>
@@ -221,16 +221,8 @@
         <ul class="prog-list" id="progress-list"></ul>
       </section>
       <div class="grid-2">
-        <section class="panel" aria-labelledby="saga-heading">
-          <div class="panel-head">
-            <div>
-              <h2 id="saga-heading">Your saga</h2>
-              <p class="sub">Gold = all non-negotiables done. Blue = frozen. Gray = optional day. The purple chest is your next badge.</p>
-            </div>
-          </div>
-          <div id="saga-path" class="saga"></div>
-        </section>
-        <section class="panel" aria-labelledby="freeze-heading">
+        <div hidden><div id="saga-path" class="saga"></div></div>
+        <section class="panel" aria-labelledby="freeze-heading" id="freeze-panel">
           <h2 id="freeze-heading">Streak freezes</h2>
           <p class="sub" style="margin-top:4px">Sick or on vacation? Freeze a day and your streak stays safe. You get <b>30 freeze days</b> every year.</p>
           <div class="freeze-meter" id="freeze-meter" aria-hidden="true"></div>

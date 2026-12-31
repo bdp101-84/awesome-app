@@ -389,6 +389,7 @@
   let modalViking = null;
   function openModal({ title, body, art, actions = [{ label: "Continue", cls: "btn" }], viking: withViking, onOpen }) {
     $("modal-title").textContent = title;
+    const fp = document.getElementById("freeze-panel"); if (fp && fp.closest("#modal-body") && freezeHolder) freezeHolder.append(fp);
     const bodyEl = $("modal-body"); bodyEl.replaceChildren();
     (Array.isArray(body) ? body : [body]).filter(Boolean).forEach((n) => bodyEl.append(typeof n === "string" ? make("p", "", n) : n));
     const artEl = $("modal-art"); artEl.replaceChildren(); artEl.hidden = !art && !withViking;
@@ -454,8 +455,8 @@
       : "Complete all of them to keep your streak alive.";
     $("today-points").querySelector("span").textContent = `${G.todayPoints} pts today`;
     const useToday = $("use-freeze-today");
-    useToday.hidden = perfect;
-    useToday.innerHTML = frozen ? `${useIcon("i-snow")}Unfreeze today` : `${useIcon("i-snow")}Sick day`;
+    useToday.hidden = false;
+    useToday.innerHTML = `${useIcon("i-snow")}${frozen ? "Today is frozen ✓" : "Sick or freeze days"}`;
 
     const note = lastNote(t), nb = $("note-reminder");
     nb.hidden = !note || state.noteSeen === t;
@@ -2227,7 +2228,32 @@
     state.tasks.push({ id: `${Date.now()}-${Math.random().toString(16).slice(2)}`, name, priority: $("task-priority").value, category: $("task-category").value, completed: false });
     input.value = ""; save(); refresh(); input.focus();
   });
-  $("use-freeze-today").addEventListener("click", toggleFreezeToday);
+  // "Sick or freeze days": sick today (freeze now), or plan freeze days ahead (vacation, travel).
+  // The freeze planner lives in a hidden holder and moves into the pop-up while it's open.
+  var freezeHolder = make("div"); freezeHolder.hidden = true; document.body.append(freezeHolder);
+  if ($("freeze-panel")) freezeHolder.append($("freeze-panel"));
+  function openFreezeDays() {
+    const t = today(), frozen = isFrozen(t), perfect = isPerfect(t);
+    const box = make("div", "freeze-choose");
+    box.append(make("p", "sub", `You have ${plural(freezesLeft(), "freeze day")} left this year. A freeze day keeps your streak safe.`));
+    const sick = make("button", "btn ice block freeze-choice");
+    sick.type = "button";
+    sick.innerHTML = frozen ? "<b>Unfreeze today</b><small>I'm feeling better and want to do my habits</small>" : "<b>🤒 I'm sick today</b><small>Freeze today right now</small>";
+    sick.disabled = perfect && !frozen;
+    if (perfect && !frozen) sick.innerHTML = "<b>Today is already done ✅</b><small>No need to freeze it</small>";
+    sick.addEventListener("click", () => { $("modal").hidden = true; setTimeout(toggleFreezeToday, 50); });
+    const plan = make("button", "btn block freeze-choice ghost");
+    plan.type = "button"; plan.innerHTML = "<b>📅 Plan freeze days</b><small>Vacation, travel or a busy week ahead</small>";
+    plan.addEventListener("click", () => {
+      box.replaceChildren($("freeze-panel"));
+      $("freeze-panel").querySelector("h2").hidden = true;
+      if (!$("freeze-start").value) { $("freeze-start").value = addDays(t, 1); $("freeze-end").value = addDays(t, 1); }
+      $("freeze-start").min = t; $("freeze-end").min = $("freeze-start").value;
+    });
+    box.append(sick, plan);
+    openModal({ title: "Sick or freeze days ❄️", body: box, actions: [{ label: "Done", cls: "btn ghost" }] });
+  }
+  $("use-freeze-today").addEventListener("click", openFreezeDays);
   $("open-goals").addEventListener("click", openGoals);
   $("goal-setup-btn").addEventListener("click", openGoals);
   $("note-reminder-btn").addEventListener("click", () => { state.noteSeen = today(); save(); refresh(); });
@@ -3523,10 +3549,10 @@
     { view: "today", quick: true, sel: [], title: "Welcome, Viking! ⚔️", text: "Here's a quick look around: 5 steps. You can replay the full tour anytime from Settings (the gear, top right)." },
     { view: "today", quick: true, sel: ["#nn-list"], title: "Your daily non-negotiables", text: "These are the habits you do every day. Tap each one when it's done. Finish them all to keep your streak alive." },
     { view: "today", sel: ["#open-goals"], title: "My goals", text: "Pick your level: what time you wake up, how long you read and meditate. Once chosen, a goal locks for 99 successful days, so pick one you can keep." },
-    { view: "today", sel: ["#use-freeze-today"], title: "Sick day", text: "Under the weather? Tap Sick day to freeze today. Your streak stays safe. You get 30 freeze days a year." },
+    { view: "today", sel: ["#use-freeze-today"], title: "Sick or freeze days", text: "Under the weather? Tap here to freeze today. Going on vacation? Plan freeze days ahead. Your streak stays safe. You get 30 freeze days a year." },
     { view: "today", quick: true, sel: [".chips"], title: "Streak, points and freezes", text: "🔥 Streak: days in a row you finished everything. ⚡ Points: earned for every habit. ❄️ Freezes: protect your streak on a sick day. Tap any of them to learn more." },
     { view: "today", quick: true, sel: ["nav.tabs"], title: "Everything else lives down here", text: "Today is home base. The other tabs hold your progress, workouts, rewards, the leaderboard and your Viking coach. Explore them whenever you like." },
-    { view: "saga", sel: ["#streak-hero"], title: "Saga: your journey", text: "See your streak, your best ever and how each habit is going over the last 30 days. Plan vacation days here too, so they don't break your streak." },
+    { view: "saga", sel: ["#streak-hero"], title: "Progress: how you're doing", text: "See your streak, your best ever and how each habit is going over the last 30 days. Plan vacation days here too, so they don't break your streak." },
     { view: "body", sel: ["#body-form", "#view-body .panel"], title: "Body: track your weight", text: "Log your weight and body fat to see your progress chart and unlock body wins. This is private: only you can see it." },
     // Train: what's inside when it's locked, a tour of each option when it's open.
     { view: "train", sel: ["#levelup-panel"], title: "Level up", text: "More ways to train with us: weekly coach check-ins, a monthly 1-on-1, workout programs, meal plans, or the full Viking bundle to save." },
@@ -3612,13 +3638,13 @@
   const CHIP_HELP = {
     streak: { title: "🔥 Your streak", text: () => `Days in a row you finished all 8 non-negotiables. You're at ${plural(Number($("stat-streak").textContent) || 0, "day")}. Finish today's list to keep it going.`, view: "saga", btn: "See my streak" },
     points: { title: "⚡ Your points", text: () => "You earn points for every habit you check off, plus bonuses for perfect days and badges. Use them for rewards like a sticker or T-shirt.", view: "rewards", btn: "See rewards" },
-    freezes: { title: "❄️ Freeze days", text: () => `Sick or traveling? A freeze day protects your streak. You have ${plural(Number($("stat-freezes").textContent) || 0, "freeze day")} left this year. Tap "Sick day" on Today to use one.`, view: "saga", btn: "See details" }
+    freezes: { title: "❄️ Freeze days", text: () => `Sick or traveling? A freeze day protects your streak. You have ${plural(Number($("stat-freezes").textContent) || 0, "freeze day")} left this year. Tap "Sick or freeze days" on Today to use one or plan ahead.`, view: "today", btn: "Sick or freeze days", run: () => openFreezeDays() }
   };
   document.querySelectorAll(".chip[data-explain]").forEach((chip) => chip.addEventListener("click", (e) => {
     const h = CHIP_HELP[chip.dataset.explain];
     if (!h || TOUR_STATE.on) return;
     e.preventDefault();
-    openModal({ title: h.title, body: [h.text()], actions: [{ label: h.btn, cls: "btn", run: () => go(h.view) }, { label: "Got it", cls: "btn ghost" }] });
+    openModal({ title: h.title, body: [h.text()], actions: [{ label: h.btn, cls: "btn", run: () => (h.run ? setTimeout(h.run, 50) : go(h.view)) }, { label: "Got it", cls: "btn ghost" }] });
   }));
 
   // First visit: once they're in, goals are picked and nothing else is on screen.
