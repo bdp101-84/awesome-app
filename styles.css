@@ -700,3 +700,4 @@ body.touring { overflow: hidden; }
 .chip { flex-direction: column; justify-content: center; gap: 0; line-height: 1.05; padding-top: 2px; padding-bottom: 2px; }
 .chip .chip-top { display: inline-flex; align-items: center; gap: 4px; }
 .chip small { font-size: 11px; font-weight: 800; color: var(--muted, #6b7891); letter-spacing: .02em; }
+.coach-pick { display: inline-block; background: #fff4cc; color: #7a5600; border: 2px solid #ffd54a; border-radius: 999px; padding: 6px 14px; font-weight: 900; font-size: .92em; margin: 2px auto 10px; }

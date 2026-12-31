@@ -1747,7 +1747,7 @@
     updateAuthUI();
     ACCESS.authReady = true; ACCESS.view = null; BACKUP.ready = true;
     void syncBackup(); void checkAccess(); void pushChallengeJoin(); void syncPush(); setTimeout(() => void loadCoachHabits(), 2500);
-    setTimeout(async () => { if (LN) await nativePermission(); promptNotifications(); }, 5000);
+    setTimeout(async () => { if (LN) await nativePermission(); promptNotifications(); }, 1500);
     void checkTrainAccess(); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
     setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
     try { await loadLeaderboard(); } catch (e) { console.warn("Leaderboard not loaded:", e?.message || e); }
@@ -3379,18 +3379,23 @@
   }
   // Ask once for notifications, right after a new account finishes setup (goals and tour).
   // On an iPhone in Safari, notifications need the home-screen app, so show how to add it instead.
+  // Reminders are asked first, right after goals (before the tour): the coach recommends them.
+  const isIosSafari = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !LN && !navigator.standalone && !("Notification" in window);
+  function notifyAskable() {
+    if (!currentUser) return false;
+    const iosSafari = isIosSafari();
+    if (iosSafari ? state.notifyTipShown : state.notifyAsked) return false;
+    return iosSafari || (LN ? nativePerm === "prompt" : PUSH_OK && Notification.permission === "default");
+  }
+  const coachPick = () => make("p", "coach-pick", "⭐ Coach recommends this one so you stay on track");
   function promptNotifications() {
-    if (!currentUser) return;
-    const iosSafari = /iPhone|iPad|iPod/.test(navigator.userAgent) && !LN && !navigator.standalone && !("Notification" in window);
-    if (iosSafari ? state.notifyTipShown : state.notifyAsked) return;
-    const canAsk = LN ? nativePerm === "prompt" : PUSH_OK && Notification.permission === "default";
-    if (!canAsk && !iosSafari) return;
-    if (!state.goalsChosen || !state.tourDone || TOUR_STATE.on || !$("gate").hidden || !$("modal").hidden || !$("settings").hidden) return setTimeout(promptNotifications, 1500);
-    if (askedThisVisit()) return;
+    if (!notifyAskable()) return;
+    const iosSafari = isIosSafari();
+    if (!state.goalsChosen || TOUR_STATE.on || !$("gate").hidden || !$("modal").hidden || !$("settings").hidden) return setTimeout(promptNotifications, 1500);
     ASKED.visit = true; state.notifyAskedOn = today();
     if (iosSafari) {
       openModal({ title: "Get your daily reminders 🔔", viking: true,
-        body: ["Add Non Negotiables to your home screen so we can nudge you before the day ends:", "1. Tap the Share button (the square with an arrow)", "2. Tap Add to Home Screen, then Add",
+        body: [coachPick(), "Add Non Negotiables to your home screen so we can nudge you before the day ends:", "1. Tap the Share button (the square with an arrow)", "2. Tap Add to Home Screen, then Add",
           "3. Open the Viking icon and tap Allow when we ask about notifications"],
         actions: [{ label: "Got it", cls: "btn" }] });
       state.notifyTipShown = true; save();
@@ -3398,7 +3403,7 @@
     }
     state.notifyAsked = true; save();
     openModal({ title: "Want a nudge before the day ends? 🔔", viking: true,
-      body: ["We'll only remind you when your non-negotiables aren't done:", `⏰ At your reminder time (${fmtTime(state.settings.reminderTime || "19:00")}, change it in Settings)`, "🔥 At 9:30 PM and 11 PM if anything is left",
+      body: [coachPick(), "We'll only remind you when your non-negotiables aren't done:", `⏰ At your reminder time (${fmtTime(state.settings.reminderTime || "19:00")}, change it in Settings)`, "🔥 At 9:30 PM and 11 PM if anything is left",
         "No nudges on finished, frozen or rest days."],
       actions: [{ label: "Turn on reminders", cls: "btn", run: () => void enableNotifications() }, { label: "Not now", cls: "btn ghost", run: () => showNotice("No problem. Turn them on anytime in Settings.") }] });
   }
@@ -3616,7 +3621,7 @@
   // First visit: once they're in, goals are picked and nothing else is on screen.
   setTimeout(function tourWhenReady() {
     if (state.tourDone || TOUR_STATE.on) return;
-    if (!state.goalsChosen || !$("gate").hidden || !$("modal").hidden || !$("settings").hidden) return setTimeout(tourWhenReady, 1200);
+    if (!state.goalsChosen || !$("gate").hidden || !$("modal").hidden || !$("settings").hidden || notifyAskable()) return setTimeout(tourWhenReady, 1200);
     TOUR_STATE.firstRun = true; startTour(true);
   }, 1500);
 
