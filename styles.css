@@ -770,3 +770,5 @@ html.nn-splash-on body > *:not(#nn-splash) { visibility: hidden; }
 .nn-splash-hint { position: absolute; bottom: calc(28px + env(safe-area-inset-bottom)); margin: 0; font-size: 14px; font-weight: 700; opacity: .6; }
 @keyframes nn-splash-in { from { opacity: 0; transform: scale(1.02); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { #nn-splash { animation: none; } }
+
+.task-carry { margin-left: 6px; font-weight: 800; color: #b5651d; }

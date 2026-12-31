@@ -521,6 +521,13 @@
     }
 
     // tasks
+    // One-time tasks: unfinished ones carry over (with a "from yesterday" tag); finished ones clear the next day.
+    {
+      const before = state.tasks.length;
+      for (const task of state.tasks) { task.added ||= t; if (task.completed) task.doneOn ||= t; }
+      state.tasks = state.tasks.filter((x) => !(x.completed && x.doneOn < t));
+      if (state.tasks.length !== before) save();
+    }
     const tl = $("task-list"); tl.replaceChildren();
     if (!state.tasks.length) tl.append(make("p", "empty", "No tasks yet."));
     const order = { High: 0, Medium: 1, Low: 2 };
@@ -531,9 +538,13 @@
         const row = make("div", `row${task.completed ? " done" : ""}`);
         const tick = make("button", "tick"); tick.type = "button"; tick.innerHTML = useIcon("i-check", "");
         tick.setAttribute("aria-pressed", String(Boolean(task.completed))); tick.setAttribute("aria-label", `Mark ${task.name} done`);
-        tick.addEventListener("click", () => { task.completed = !task.completed; if (task.completed) sfx.check(); save(); refresh(); });
+        tick.addEventListener("click", () => { task.completed = !task.completed; task.doneOn = task.completed ? today() : null; if (task.completed) sfx.check(); save(); refresh(); });
         const name = make("div", "row-name"); name.append(make("span", "", task.name));
         const meta = make("small"); meta.append(make("span", `prio ${task.priority || "Medium"}`, task.priority || "Medium"), document.createTextNode(` ${task.category || ""}`));
+        if (!task.completed && task.added < t) {
+          const days = Math.round((Date.parse(t) - Date.parse(task.added)) / 864e5);
+          meta.append(make("span", "task-carry", days === 1 ? "🔁 from yesterday" : `🔁 ${days} days ago`));
+        }
         name.append(meta);
         const rm = make("button", "link-btn", "Delete"); rm.type = "button"; rm.setAttribute("aria-label", `Delete ${task.name}`);
         rm.addEventListener("click", () => { state.tasks = state.tasks.filter((x) => x.id !== task.id); save(); refresh(); });
@@ -2249,7 +2260,7 @@
     e.preventDefault();
     const input = $("task-name"), name = input.value.trim();
     if (!name) return;
-    state.tasks.push({ id: `${Date.now()}-${Math.random().toString(16).slice(2)}`, name, priority: $("task-priority").value, category: $("task-category").value, completed: false });
+    state.tasks.push({ id: `${Date.now()}-${Math.random().toString(16).slice(2)}`, name, priority: $("task-priority").value, category: $("task-category").value, completed: false, added: today() });
     input.value = ""; save(); refresh(); input.focus();
   });
   // "Sick or freeze days": sick today (freeze now), or plan freeze days ahead (vacation, travel).
