@@ -3362,11 +3362,16 @@
     return done.length ? `Added: ${done.join(", ")}.` : "";
   }
   // Invite people to connect once (after the tour), plus a card on Today until they connect or hide it.
+  // A calm start: on the visit with the tour nothing else is asked. Reminders come on the next visit,
+  // Apple Health at least a day after the reminders question. One question per visit.
+  const askedThisVisit = () => TOUR_STATE.firstRun || ASKED.visit;
+  const ASKED = { visit: false };
   function promptHealth() {
     const h = HEALTH();
     if (!HK || h.on || h.asked) return;
+    if (askedThisVisit() || (state.notifyAskedOn && state.notifyAskedOn >= today())) return;
     if (!state.goalsChosen || !state.tourDone || TOUR_STATE.on || !$("gate").hidden || !$("modal").hidden || !$("settings").hidden) return setTimeout(promptHealth, 1500);
-    h.asked = true; save();
+    h.asked = true; ASKED.visit = true; save();
     openModal({ title: "Connect Apple Health? ❤️", viking: true,
       body: ["Let your other apps do the work. Once connected:", "✅ Garmin or Apple Watch workouts check off Be active", "💧 64 oz of water in MyFitnessPal checks off Drink water",
         "🧘 Mindful minutes count toward Meditate", "⚖️ Weigh-ins fill in your Body tab", "You choose exactly what to share. It stays private to your account."],
@@ -3381,6 +3386,8 @@
     const canAsk = LN ? nativePerm === "prompt" : PUSH_OK && Notification.permission === "default";
     if (!canAsk && !iosSafari) return;
     if (!state.goalsChosen || !state.tourDone || TOUR_STATE.on || !$("gate").hidden || !$("modal").hidden || !$("settings").hidden) return setTimeout(promptNotifications, 1500);
+    if (askedThisVisit()) return;
+    ASKED.visit = true; state.notifyAskedOn = today();
     if (iosSafari) {
       openModal({ title: "Get your daily reminders 🔔", viking: true,
         body: ["Add Non Negotiables to your home screen so we can nudge you before the day ends:", "1. Tap the Share button (the square with an arrow)", "2. Tap Add to Home Screen, then Add",
@@ -3505,11 +3512,12 @@
 
   // ---------------------------------------------------------------- first-time walkthrough: the Viking shows each tab
   const TOUR = [
-    { view: "today", sel: [], title: "Welcome, Viking! ⚔️", text: "Let me show you around. It takes about a minute. You can skip anytime and replay it from Settings (the gear, top right)." },
-    { view: "today", sel: ["#nn-list"], title: "Your daily non-negotiables", text: "These are the habits you do every day. Tap each one when it's done. Finish them all to keep your streak alive." },
+    { view: "today", quick: true, sel: [], title: "Welcome, Viking! ⚔️", text: "Here's a quick look around: 5 steps. You can replay the full tour anytime from Settings (the gear, top right)." },
+    { view: "today", quick: true, sel: ["#nn-list"], title: "Your daily non-negotiables", text: "These are the habits you do every day. Tap each one when it's done. Finish them all to keep your streak alive." },
     { view: "today", sel: ["#open-goals"], title: "My goals", text: "Pick your level: what time you wake up, how long you read and meditate. Once chosen, a goal locks for 99 successful days, so pick one you can keep." },
     { view: "today", sel: ["#use-freeze-today"], title: "Sick day", text: "Under the weather? Tap Sick day to freeze today. Your streak stays safe. You get 30 freeze days a year." },
-    { view: "today", sel: [".chips"], title: "Streak, points and freezes", text: "🔥 your streak, ⚡ your points, ❄️ freeze days left. Tap any of them to jump to the details." },
+    { view: "today", quick: true, sel: [".chips"], title: "Streak, points and freezes", text: "🔥 Streak: days in a row you finished everything. ⚡ Points: earned for every habit. ❄️ Freezes: protect your streak on a sick day. Tap any of them to learn more." },
+    { view: "today", quick: true, sel: ["nav.tabs"], title: "Everything else lives down here", text: "Today is home base. The other tabs hold your progress, workouts, rewards, the leaderboard and your Viking coach. Explore them whenever you like." },
     { view: "saga", sel: ["#streak-hero"], title: "Saga: your journey", text: "See your streak, your best ever and how each habit is going over the last 30 days. Plan vacation days here too, so they don't break your streak." },
     { view: "body", sel: ["#body-form", "#view-body .panel"], title: "Body: track your weight", text: "Log your weight and body fat to see your progress chart and unlock body wins. This is private: only you can see it." },
     // Train: what's inside when it's locked, a tour of each option when it's open.
@@ -3524,7 +3532,7 @@
     { view: "coach", sel: ["#claude-chat-heading", "#view-coach .panel"], title: "Your Viking coach", text: "Stuck? Ask for motivation, a plan or help with a habit. Only what you type is sent." },
     { view: "today", sel: ["#open-settings"], title: "Settings", text: "Turn on reminders, choose which days are required and replay this tour anytime." },
     { view: "today", if: () => Boolean(HK), sel: ["#open-settings"], title: "Connect Apple Health ❤️", text: "In Settings, connect Apple Health so workouts from Garmin or Apple Watch, water from MyFitnessPal and your weigh-ins check off habits for you." },
-    { view: "today", sel: ["#viking-stage"], title: "You're ready. Skål! 🍻", text: "Tap your Viking anytime for a dose of wisdom. Now go knock out today's non-negotiables!" }
+    { view: "today", quick: true, sel: ["#viking-stage"], title: "You're ready. Skål! 🍻", text: "Tap your Viking anytime for a dose of wisdom. Now go knock out today's non-negotiables!" }
   ];
   const TOUR_STATE = { i: 0, on: false, steps: TOUR };
   function tourTarget(step) {
@@ -3570,10 +3578,10 @@
     }, 120);
     if (last) setTimeout(() => viking?.cheer?.(), 400);
   }
-  function startTour() {
+  function startTour(quick = false) {
     if (TOUR_STATE.on) return;
     $("settings").hidden = true;
-    TOUR_STATE.steps = TOUR.filter((s) => !s.if || s.if());
+    TOUR_STATE.steps = TOUR.filter((s) => (!s.if || s.if()) && (!quick || s.quick));
     TOUR_STATE.on = true; $("tour").hidden = false; document.body.classList.add("touring");
     showTourStep(0); $("tour-next").focus();
   }
@@ -3584,7 +3592,7 @@
   $("tour-next").addEventListener("click", () => (TOUR_STATE.i >= TOUR_STATE.steps.length - 1 ? endTour() : showTourStep(TOUR_STATE.i + 1)));
   $("tour-back").addEventListener("click", () => showTourStep(TOUR_STATE.i - 1));
   $("tour-skip").addEventListener("click", endTour);
-  $("replay-tour").addEventListener("click", startTour);
+  $("replay-tour").addEventListener("click", () => startTour(false));
   document.addEventListener("keydown", (e) => {
     if (!TOUR_STATE.on) return;
     if (e.key === "Escape") endTour();
@@ -3592,11 +3600,24 @@
     else if (e.key === "ArrowLeft" && TOUR_STATE.i) $("tour-back").click();
   });
   window.addEventListener("resize", placeTour);
+  // Top bar: tapping streak, points or freezes explains it in plain words first.
+  const CHIP_HELP = {
+    streak: { title: "🔥 Your streak", text: () => `Days in a row you finished all 8 non-negotiables. You're at ${plural(Number($("stat-streak").textContent) || 0, "day")}. Finish today's list to keep it going.`, view: "saga", btn: "See my streak" },
+    points: { title: "⚡ Your points", text: () => "You earn points for every habit you check off, plus bonuses for perfect days and badges. Use them for rewards like a sticker or T-shirt.", view: "rewards", btn: "See rewards" },
+    freezes: { title: "❄️ Freeze days", text: () => `Sick or traveling? A freeze day protects your streak. You have ${plural(Number($("stat-freezes").textContent) || 0, "freeze day")} left this year. Tap "Sick day" on Today to use one.`, view: "saga", btn: "See details" }
+  };
+  document.querySelectorAll(".chip[data-explain]").forEach((chip) => chip.addEventListener("click", (e) => {
+    const h = CHIP_HELP[chip.dataset.explain];
+    if (!h || TOUR_STATE.on) return;
+    e.preventDefault();
+    openModal({ title: h.title, body: [h.text()], actions: [{ label: h.btn, cls: "btn", run: () => go(h.view) }, { label: "Got it", cls: "btn ghost" }] });
+  }));
+
   // First visit: once they're in, goals are picked and nothing else is on screen.
   setTimeout(function tourWhenReady() {
     if (state.tourDone || TOUR_STATE.on) return;
     if (!state.goalsChosen || !$("gate").hidden || !$("modal").hidden || !$("settings").hidden) return setTimeout(tourWhenReady, 1200);
-    startTour();
+    TOUR_STATE.firstRun = true; startTour(true);
   }, 1500);
 
   initChat();
