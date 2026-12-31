@@ -754,3 +754,19 @@ body.touring { overflow: hidden; }
 .week-days .opt.on { background: var(--fjord, #2f7bf6); border-color: var(--fjord-d, #1d5fd1); color: #fff; box-shadow: 0 3px 0 var(--fjord-d, #1d5fd1); }
 .wk-summary { font-weight: 900; color: var(--fjord-d, #1d5fd1); margin-top: 8px; }
 .wk-tap { margin-top: 10px !important; }
+
+/* Morning quote screen */
+html.nn-splash-on body > *:not(#nn-splash) { visibility: hidden; }
+#nn-splash { position: fixed; inset: 0; z-index: 100000; display: flex; flex-direction: column; justify-content: center; align-items: center;
+  padding: 32px 28px calc(32px + env(safe-area-inset-bottom)); text-align: center; color: #fff; cursor: pointer;
+  background:
+    radial-gradient(120% 80% at 15% 0%, rgba(84, 255, 190, .38), transparent 55%),
+    radial-gradient(90% 70% at 85% 10%, rgba(164, 107, 255, .45), transparent 60%),
+    linear-gradient(180deg, #0c1636 0%, #16306b 60%, #1f4a8f 100%);
+  animation: nn-splash-in .7s ease both; transition: opacity .55s ease; font-family: "Nunito", system-ui, sans-serif; }
+#nn-splash.out { opacity: 0; }
+.nn-splash-quote { font-size: clamp(26px, 7vw, 40px); font-weight: 900; line-height: 1.25; max-width: 640px; margin: 0; text-wrap: balance; }
+.nn-splash-who { margin: 22px 0 0; font-size: 19px; font-weight: 800; color: #ffc61a; }
+.nn-splash-hint { position: absolute; bottom: calc(28px + env(safe-area-inset-bottom)); margin: 0; font-size: 14px; font-weight: 700; opacity: .6; }
+@keyframes nn-splash-in { from { opacity: 0; transform: scale(1.02); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #nn-splash { animation: none; } }
