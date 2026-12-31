@@ -53,7 +53,7 @@
   const ADDONS = [
     { id: "coach-weekly", name: "Weekly coach check-ins", price: 5, desc: "Every week a coach reviews your progress, cheers your wins and keeps you accountable.", icon: "pen" },
     { id: "consult-monthly", name: "Monthly 1-on-1 consult", price: 100, desc: "A 45-minute video call each month to set goals and fix what's stuck. Pick a time that works for you.", icon: "heart", booking: true },
-    { id: "programs", name: "Workout programs", price: 100, desc: "Step-by-step plans for home or gym, plus the Train tab: log lifts, cardio and races, get PR alerts, progress charts and weekly training check-ins.", icon: "run" },
+    { id: "programs", name: "Workout programs", price: 100, desc: "Personalized programming: workouts built for you by your coach, ready in the Train tab every day with sets, reps and demo videos. Logging lifts and cardio stays free for every member.", icon: "run" },
     { id: "meals", name: "Meal plans", price: 100, desc: "Simple weekly meals and grocery lists that fit your goals.", icon: "meal" },
     { id: "bundle", name: "The full Viking bundle", price: 200, desc: "All four: weekly check-ins, a monthly 1-on-1, workout programs and meal plans.", icon: "chest", bundle: true }
   ];
@@ -2552,14 +2552,20 @@
   }
   function renderTrain() {
     if (!$("view-train")) return;
-    const open = hasTrain();
-    $("train-locked").hidden = open; $("train-open").hidden = !open;
-    if (!open) return renderTrainLocked();
-    const S = T();
+    // Everyone can log lifts and cardio and see their progress. Personalized programming (Program) is the paid add-on.
+    const S = T(), paid = hasTrain();
+    if (!paid && S.mode === "program" && !S.modeChosen) S.mode = "lift";
+    $("train-open").hidden = false;
+    if ($("train-locked").parentNode !== $("train-open")) $("program-box").after($("train-locked"));
+    $("train-locked").hidden = !(S.mode === "program" && !paid);
+    if (!paid) renderTrainLocked();
     document.querySelectorAll("#train-mode .opt").forEach((o) => o.classList.toggle("on", o.dataset.mode === S.mode));
     document.querySelectorAll("#train-unit .opt").forEach((o) => o.classList.toggle("on", o.dataset.unit === state.body.unit));
-    $("lift-form").hidden = S.mode !== "lift"; $("cardio-form").hidden = S.mode !== "cardio"; $("program-box").hidden = S.mode !== "program";
-    if (S.mode === "program") renderProgram();
+    $("lift-form").hidden = S.mode !== "lift"; $("cardio-form").hidden = S.mode !== "cardio"; $("program-box").hidden = S.mode !== "program" || !paid;
+    const progBtn = document.querySelector('#train-mode .opt[data-mode="program"]');
+    if (progBtn) progBtn.textContent = paid ? "Program" : "Program 🔒";
+    if (S.mode === "program" && paid) renderProgram();
+    for (const id of ["lift-prog", "cardio-prog"]) { const l = $(id)?.closest("label"); if (l) l.hidden = !paid; if (!paid && $(id)) $(id).checked = false; }
     for (const id of ["lift-date", "cardio-date"]) { if (!$(id).value) $(id).value = today(); $(id).max = today(); }
     if (!$("lift-sets").children.length) { $("lift-sets").append(setRow(), setRow(), setRow()); numberSets(); }
     $("lift-sets").querySelectorAll("input[aria-label=Weight]").forEach((i) => (i.placeholder = `Weight (${state.body.unit})`));
@@ -2619,7 +2625,7 @@
   function initTrain() {
     $("lift-moves").replaceChildren(...MOVEMENTS.map((m) => new Option(m)));
     $("cardio-machine").replaceChildren(...MACHINES.map((m) => new Option(m.name, m.id)));
-    $("train-mode").addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o) return; T().mode = o.dataset.mode; save(); renderTrain(); });
+    $("train-mode").addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o) return; T().mode = o.dataset.mode; T().modeChosen = true; save(); renderTrain(); });
     $("train-unit").addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o) return; state.body.unit = o.dataset.unit; save(); renderTrain(); renderBody(); });
     $("lift-add-set").addEventListener("click", () => {
       const last = $("lift-sets").lastElementChild, [r, w] = last ? [...last.querySelectorAll("input")].map((i) => i.value) : ["", ""];
@@ -3506,13 +3512,11 @@
     { view: "saga", sel: ["#streak-hero"], title: "Saga: your journey", text: "See your streak, your best ever and how each habit is going over the last 30 days. Plan vacation days here too, so they don't break your streak." },
     { view: "body", sel: ["#body-form", "#view-body .panel"], title: "Body: track your weight", text: "Log your weight and body fat to see your progress chart and unlock body wins. This is private: only you can see it." },
     // Train: what's inside when it's locked, a tour of each option when it's open.
-    { view: "train", if: () => !hasTrain(), sel: ["#train-locked .paywall-list"], title: "Train: your training hub 💪", text: "Train is where workouts live: log every lift, track cardio and races, get PR alerts, see progress charts and follow programs from your coach." },
-    { view: "train", if: () => !hasTrain(), sel: ["#train-price"], title: "Unlock Train", text: "Train is a monthly add-on. Got a promo code from your coach? Enter it right below the price for a discount." },
     { view: "train", sel: ["#levelup-panel"], title: "Level up", text: "More ways to train with us: weekly coach check-ins, a monthly 1-on-1, workout programs, meal plans, or the full Viking bundle to save." },
-    { view: "train", if: () => hasTrain(), sel: ["#train-mode"], title: "Train: pick your workout 💪", text: "Three options: Program shows today's workout from your coach. Strength logs lifts. Cardio logs runs, rows, bikes and races." },
-    { view: "train", if: () => hasTrain(), sel: ["#program-box:not([hidden])", "#lift-form:not([hidden])", "#cardio-form:not([hidden])"], title: "Log it", text: "Enter your sets, reps and weight, or distance and time for cardio. Tick \u201cPart of my program\u201d so your coach sees it. New PRs trigger an alert automatically." },
-    { view: "train", if: () => hasTrain(), sel: ["#train-week"], title: "Weekly check-in", text: "Once a week, rate your training, share your biggest win and set next week's focus. It keeps you accountable and your coach in the loop." },
-    { view: "train", if: () => hasTrain(), sel: ["#train-progress:not([hidden])", "#train-cardio:not([hidden])", ".panel:has(> #train-history)", "#train-history"], title: "PRs and progress", text: "Every lift and machine gets its own progress chart, PR list and race results. Your history is saved below." },
+    { view: "train", sel: ["#train-mode"], title: "Train: pick your workout 💪", text: "Strength logs lifts. Cardio logs runs, rows, bikes and races. Both are free for members. Program is personalized programming from your coach, a monthly add-on (promo codes welcome)." },
+    { view: "train", sel: ["#program-box:not([hidden])", "#lift-form:not([hidden])", "#cardio-form:not([hidden])"], title: "Log it", text: "Enter your sets, reps and weight, or distance and time for cardio. Tick \u201cPart of my program\u201d so your coach sees it. New PRs trigger an alert automatically." },
+    { view: "train", sel: ["#train-week"], title: "Weekly check-in", text: "Once a week, rate your training, share your biggest win and set next week's focus. It keeps you accountable and your coach in the loop." },
+    { view: "train", sel: ["#train-progress:not([hidden])", "#train-cardio:not([hidden])", ".panel:has(> #train-history)", "#train-history"], title: "PRs and progress", text: "Every lift and machine gets its own progress chart, PR list and race results. Your history is saved below." },
     { view: "train", if: () => hasTrain() && Boolean(T().coach), sel: ["#train-coach"], title: "Coach tools", text: "Open the Program builder to write programs, add YouTube demo videos and see every member's results." },
     { view: "rewards", sel: ["#milestones", "#view-rewards .panel"], title: "Viking rewards", text: "Automatic shout-outs at 7 days, 30 days and every month after. Keep going and redeem your points for a sticker pack at 180 days and a T-shirt at 365." },
     { view: "ranks", sel: ["#leaderboard-list", "#view-ranks .panel"], title: "Ranks: the leaderboard", text: "Compete with other Vikings for the year-end grand prize. Others only see your display name, points and streak. Never your weight or notes." },
