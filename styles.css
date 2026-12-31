@@ -741,3 +741,16 @@ body.touring { overflow: hidden; }
 .freeze-choice b { font-size: 17px; }
 .freeze-choice small { font-weight: 700; opacity: .85; font-size: 13.5px; }
 .freeze-choose #freeze-panel { margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; }
+
+/* Required days: levels + clear on/off days */
+.wk-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0 4px; }
+.wk-levels .opt { display: grid; justify-items: center; gap: 0; min-height: 52px; padding: 4px 2px; line-height: 1.15; }
+.wk-levels .opt b { font-size: 14px; }
+.wk-levels .opt small { font-size: 12px; font-weight: 700; color: var(--muted, #6b7891); }
+.wk-levels .opt.on small { color: inherit; }
+.week-days .opt { display: grid; justify-items: center; align-content: center; gap: 0; min-height: 52px; line-height: 1.1;
+  background: #f4f6fa; color: #8a95a8; border-color: #e3e8f2; box-shadow: none; }
+.week-days .opt .wk-check { font-size: 15px; font-weight: 900; min-height: 17px; }
+.week-days .opt.on { background: var(--fjord, #2f7bf6); border-color: var(--fjord-d, #1d5fd1); color: #fff; box-shadow: 0 3px 0 var(--fjord-d, #1d5fd1); }
+.wk-summary { font-weight: 900; color: var(--fjord-d, #1d5fd1); margin-top: 8px; }
+.wk-tap { margin-top: 10px !important; }

@@ -226,7 +226,7 @@
   const isFrozen = (d) => state.freezes.planned.includes(d) || state.freezes.auto.includes(d);
   // ---- my week: required days (Mon-Fri by default). Set once, repeats every week until changed in Settings.
   const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0], MIN_REQUIRED_DAYS = 3;
+  const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0], MIN_REQUIRED_DAYS = 2;
   const weekdayOf = (d) => parseKey(d).getDay();
   function requiredDaysOn(d) {
     let days = [0, 1, 2, 3, 4, 5, 6];
@@ -248,16 +248,19 @@
   function weekChips(selected, onChange) {
     const row = make("div", "seg week-days"), picked = new Set(selected);
     for (const n of WEEK_ORDER) {
-      const b = make("button", `opt${picked.has(n) ? " on" : ""}`, DAY_NAMES[n].slice(0, 3)); b.type = "button";
-      b.setAttribute("aria-pressed", String(picked.has(n)));
+      const b = make("button", `opt${picked.has(n) ? " on" : ""}`); b.type = "button"; b.dataset.day = n;
+      const paint = () => { const on = picked.has(n); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.replaceChildren(make("span", "wk-check", on ? "✓" : ""), make("span", "", DAY_NAMES[n].slice(0, 3))); };
+      paint();
       b.addEventListener("click", () => {
         if (picked.has(n) && picked.size <= MIN_REQUIRED_DAYS) { showNotice(`Keep at least ${MIN_REQUIRED_DAYS} required days a week.`); return; }
         picked.has(n) ? picked.delete(n) : picked.add(n);
-        b.classList.toggle("on", picked.has(n)); b.setAttribute("aria-pressed", String(picked.has(n)));
-        onChange([...picked]);
+        paint(); onChange([...picked]);
       });
       row.append(b);
     }
+    // Lets a level button pick a set of days.
+    row.setDays = (days) => { picked.clear(); days.forEach((d) => picked.add(d)); row.querySelectorAll(".opt").forEach((b) => b.dispatchEvent(new Event("repaint"))); onChange([...picked]); };
+    row.querySelectorAll(".opt").forEach((b) => b.addEventListener("repaint", () => { const n = Number(b.dataset.day), on = picked.has(n); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.firstChild.textContent = on ? "✓" : ""; }));
     return row;
   }
   const weekText = (days) => {
@@ -1019,9 +1022,30 @@
     }
     {
       const box = make("div", "goal-row");
+      const DAY_LEVELS = [
+        { name: "Beginner", range: "2–3 days", days: [1, 3, 5] },
+        { name: "Intermediate", range: "3–4 days", days: [1, 2, 4, 5] },
+        { name: "Advanced", range: "5–6 days", days: [1, 2, 3, 4, 5] }
+      ];
+      const levelOf = (n) => (n <= 3 ? "Beginner" : n === 4 ? "Intermediate" : n <= 6 ? "Advanced" : "Every day");
+      const summary = make("p", "wk-summary");
+      const levels = make("div", "seg wk-levels");
+      const paintLevels = () => {
+        const n = new Set(weekPick).size, lv = levelOf(n);
+        summary.textContent = `✓ ${plural(n, "day")} a week · ${lv}`;
+        levels.querySelectorAll(".opt").forEach((o) => o.classList.toggle("on", o.dataset.level === lv));
+      };
+      const chips = weekChips(weekPick, (d) => { weekPick = d; paintLevels(); });
+      for (const L of DAY_LEVELS) {
+        const o = make("button", "opt"); o.type = "button"; o.dataset.level = L.name;
+        o.append(make("b", "", L.name), make("small", "", L.range));
+        o.addEventListener("click", () => chips.setDays(L.days));
+        levels.append(o);
+      }
       box.append(make("h3", "", "Required days"),
-        make("p", "small-note", "Your non-negotiables are required on these days every week. Other days are optional bonus days: skipping them never breaks your streak."),
-        weekChips(weekPick, (d) => (weekPick = d)));
+        make("p", "small-note", "How many days a week are your non-negotiables required? Pick a level, then tap days to adjust. Other days are optional bonus days: skipping them never breaks your streak."),
+        levels, make("p", "small-note wk-tap", "Tap a day to turn it on or off:"), chips, summary);
+      paintLevels();
       if (today() !== state.startDate) box.append(make("p", "small-note", "Changes start tomorrow."));
       rows.push(box);
     }
