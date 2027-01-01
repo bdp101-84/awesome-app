@@ -13,7 +13,7 @@ alter table public.nn_entitlements add constraint nn_entitlements_product_check
 -- Promo codes can be for nutrition and meal plans too.
 alter table public.nn_promo_codes drop constraint if exists nn_promo_codes_product_check;
 alter table public.nn_promo_codes add constraint nn_promo_codes_product_check
-  check (product in ('programs', 'bundle', 'nutrition', 'meals'));
+  check (product in ('member', 'programs', 'bundle', 'nutrition', 'meals'));
 
 -- Does someone have the nutrition tracker?
 create or replace function public.nn_has_nutrition(p_uid uuid)
