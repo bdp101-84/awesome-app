@@ -2236,7 +2236,7 @@
     el.replaceChildren();
     const head = make("div", "food-head");
     head.append(make("b", "", "🍽️ Food today"));
-    const add = make("button", "btn small gold", "📷 Log food"); add.type = "button"; add.addEventListener("click", () => openFoodAdd(t));
+    const add = make("button", "btn small gold", "🍽️ Log food"); add.type = "button"; add.addEventListener("click", () => openFoodAdd(t));
     head.append(add); el.append(head);
     checkinPrompt(el); planMealsToday(el);
     if (!G) {
@@ -2279,7 +2279,7 @@
     const label = d === t ? "Today" : d === addDays(t, -1) ? "Yesterday" : new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(new Date(`${d}T12:00`));
     nav.append(prev, make("b", "", label), next); el.append(nav);
 
-    const add = make("button", "btn gold block", "📷 Log food"); add.type = "button"; add.addEventListener("click", () => openFoodAdd(d)); el.append(add);
+    const add = make("button", "btn gold block", "🍽️ Log food"); add.type = "button"; add.addEventListener("click", () => openFoodAdd(d)); el.append(add);
     const stats = make("div", "food-stats");
     for (const [v, l] of [[n0(tot.cal), "calories"], [`${n0(tot.p)} g`, "protein"], [`${n0(tot.c)} g`, "carbs"], [`${n0(tot.f)} g`, "fat"]]) { const s = make("div", "stat"); s.append(make("b", "", v), make("span", "", l)); stats.append(s); }
     el.append(stats);
@@ -2340,15 +2340,34 @@
     if (!hasNutrition()) { go("body"); return; }
     const wrap = make("div", "food-add");
     const file = make("input"); file.type = "file"; file.accept = "image/*"; file.hidden = true;
-    const snap = make("button", "btn gold block food-snap", "📷 Take or choose a photo"); snap.type = "button";
+    const snap = make("button", "btn gold food-snap", "📷 Take a picture"); snap.type = "button";
+    const manual = make("button", "btn blue food-snap", "✍️ Add manually"); manual.type = "button";
+    const choose = make("div", "food-choose"); choose.append(snap, manual);
     const hintL = make("label", "lbl", "What is it? (optional, helps accuracy)"); hintL.htmlFor = "food-hint";
     const hint = make("input", "field"); hint.id = "food-hint"; hint.placeholder = "e.g. 2 eggs, toast with butter"; hint.maxLength = 200;
-    const manual = make("button", "link-btn", "✏️ Type it in instead"); manual.type = "button";
     const status = make("p", "sub food-status"); status.setAttribute("aria-live", "polite");
     const editor = make("div", "food-editor"); editor.hidden = true;
-    wrap.append(make("p", "", "Snap a photo of your meal. We'll fill in calories and macros, and you can fix anything before saving."), snap, file, hintL, hint, manual, status, editor);
-    snap.addEventListener("click", () => file.click());
-    manual.addEventListener("click", () => showEditor([{ name: hint.value.trim() || "", portion: "", calories: 0, protein: 0, carbs: 0, fat: 0 }], ""));
+    const photoBits = make("div", "food-photo-bits"); photoBits.append(hintL, hint);
+    // Foods logged before, newest first, one per name: tap to add again.
+    const recent = [];
+    for (const d of Object.keys(FOOD().days).sort().reverse()) for (const e of [...FOOD().days[d]].reverse()) {
+      const k = (e.name || "").trim().toLowerCase();
+      if (k && k !== "food" && !recent.some((r) => r.name.trim().toLowerCase() === k) && recent.length < 8) recent.push(e);
+    }
+    const recentBox = make("div", "food-recent");
+    if (recent.length) {
+      recentBox.append(make("h3", "", "Quick add from recent"));
+      for (const e of recent) {
+        const b = make("button", "chip", `${e.name} · ${n0(e.cal)} cal`); b.type = "button";
+        b.addEventListener("click", () => { mode("manual"); addItems([{ name: e.name, portion: e.portion, calories: e.cal, protein: e.p, carbs: e.c, fat: e.f }]); });
+        recentBox.append(b);
+      }
+    }
+    wrap.append(make("p", "", "Take a picture and we'll fill in calories and macros, or add it yourself. You can fix anything before saving."), choose, file, photoBits, status, recentBox, editor);
+    let addItems = null, manualMode = false;
+    const mode = (m) => { manualMode = m === "manual"; photoBits.hidden = manualMode; snap.classList.toggle("on", !manualMode); manual.classList.toggle("on", manualMode); };
+    snap.addEventListener("click", () => { mode("photo"); file.click(); });
+    manual.addEventListener("click", () => { mode("manual"); if (addItems) { addItems([{}]); } else showEditor([{ name: "", portion: "", calories: 0, protein: 0, carbs: 0, fat: 0 }], ""); });
     file.addEventListener("change", async () => {
       const f = file.files?.[0]; file.value = ""; if (!f) return;
       snap.disabled = true; status.textContent = "Reading your photo… about 10 seconds.";
@@ -2365,6 +2384,7 @@
     });
 
     function showEditor(items, note) {
+      if (addItems && !editor.hidden) { addItems(items); return; }
       editor.hidden = false; editor.replaceChildren();
       let meal = day === today() ? mealNow() : "Lunch";
       const seg = make("div", "seg food-meals"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Meal");
@@ -2411,10 +2431,12 @@
         if (!(day === today() && FOOD().goal)) showNotice(`Logged ${plural(keep.length, "food")} · ${n0(added)} cal`);
       });
       items.forEach(addRow);
+      addItems = (list2) => { list2.forEach(addRow); upd(); const last = rows[rows.length - 1]; if (last && !last.name.value) last.name.focus(); editor.scrollIntoView({ block: "start", behavior: "smooth" }); };
       editor.append(make("h3", "", "Check and save"), seg, list, more, total);
       if (note) editor.append(make("p", "sub", note));
-      editor.append(make("p", "sub", "Photo estimates can be off. Change anything that looks wrong."), saveBtn);
+      editor.append(make("p", "sub", manualMode ? "Tip: nutrition labels list calories, protein, carbs and fat per serving." : "Photo estimates can be off. Change anything that looks wrong."), saveBtn);
       upd();
+      if (manualMode && rows[0] && !rows[0].name.value) rows[0].name.focus();
       editor.scrollIntoView({ block: "start", behavior: "smooth" });
     }
     openModal({ title: day === today() ? "Log food" : `Log food for ${day}`, body: [wrap], actions: [{ label: "Close", cls: "btn ghost" }] });

@@ -861,3 +861,9 @@ html.nn-splash-on body > *:not(#nn-splash) { visibility: hidden; }
 #modal { z-index: 90; }
 /* Short notices float on top of any open panel. */
 body.has-open-panel .notice:not([hidden]) { position: fixed; left: 16px; right: 16px; top: max(16px, env(safe-area-inset-top)); z-index: 95; margin: 0; box-shadow: 0 10px 30px rgba(0,0,0,.2); }
+/* Log food: photo or manual */
+.food-choose { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+.food-choose .btn { padding: 16px 8px; font-size: 17px; }
+.food-recent { margin: 8px 0; text-align: left; }
+.food-recent h3 { font-size: 16px; margin: 8px 0; }
+.food-recent .chip { margin: 0 6px 6px 0; padding: 8px 12px; border-radius: 999px; border: 2px solid var(--line); background: #fff; font-weight: 800; cursor: pointer; }
