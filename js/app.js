@@ -1686,7 +1686,7 @@
       if (key !== pushSent) { const { error } = await supabaseClient.rpc("push_subscribe", args); if (error) throw error; pushSent = key; }
       pushOn = !!state.settings.reminders;
       return true;
-    } catch (e) { console.warn("Push reminders not set up:", e?.message || e); pushOn = false; return false; }
+    } catch (e) { console.warn("Push reminders not set up:", e?.message || e); syncPush.err = e?.message || String(e); pushOn = false; return false; }
   }
   function schedulePush() {
     if (!PUSH_OK || !currentUser) return;
@@ -3026,13 +3026,22 @@
   $("enable-notifications").addEventListener("click", () => void enableNotifications());
   async function enableNotifications() {
     if (LN) { await askNativePermission(); $("reminders-on").checked = state.settings.reminders; renderNotifyStatus(); return; }
-    try {
-      const p = await Notification.requestPermission();
-      if (p === "granted") {
-        state.settings.reminders = true; $("reminders-on").checked = true; save();
-        if (await syncPush(true)) void supabaseClient.functions.invoke("push-reminders", { body: { action: "test" } }).catch(() => {});
-      }
-    } catch (e) { console.warn(e); }
+    const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    const homeSteps = ["On iPhone, notifications only work from the home-screen app:", "1. Open nonnegotiablesapp.com in Safari.", "2. Tap the Share button (square with an arrow), then Add to Home Screen.", "3. Open Non Negotiables from your home screen, sign in, and tap this button again."];
+    if (iPhone && !navigator.standalone) { openModal({ title: "Add the app to your home screen first", body: homeSteps }); return; }
+    if (!("Notification" in window) || !PUSH_OK) { openModal({ title: "Notifications aren't available here", body: iPhone ? homeSteps : ["This browser can't show notifications. Try Chrome, Safari or Edge."] }); return; }
+    let p = "default";
+    try { p = await Notification.requestPermission(); } catch (e) { console.warn(e); }
+    if (p === "granted") {
+      state.settings.reminders = true; $("reminders-on").checked = true; save();
+      syncPush.err = "";
+      if (await syncPush(true)) {
+        void supabaseClient.functions.invoke("push-reminders", { body: { action: "test" } }).catch(() => {});
+        showNotice("Notifications are on ✅ You'll get a test notification in a moment.");
+      } else openModal({ title: "Almost there", body: ["Notifications are allowed on this device, but we couldn't connect them to your account.", currentUser ? "Check your internet, then tap the button again." : "Sign in first, then tap the button again.", syncPush.err ? `Details: ${syncPush.err}` : ""] });
+    } else if (p === "denied") {
+      openModal({ title: "Notifications are blocked", body: iPhone ? ["Turn them on in your iPhone's Settings → Notifications → Non Negotiables → Allow Notifications.", "Then come back and tap this button again."] : ["Click the lock or settings icon next to the web address, allow Notifications, then tap this button again."] });
+    } else showNotice("No problem. Tap the button again anytime to turn notifications on.");
     renderNotifyStatus();
   }
 
