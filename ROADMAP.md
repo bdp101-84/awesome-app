@@ -1,5 +1,14 @@
 # Non Negotiables: what's next
 
+## Email at scale (before promoting widely)
+Supabase's built-in email sender only sends a few emails per hour. Plan:
+1. Resend account (free: 3,000 emails/month, 100/day; Pro $20/month for 50,000).
+2. Verify nonnegotiablesapp.com in Resend: add its DNS records (DKIM + a "send" subdomain, so the hello@ forwarding keeps working).
+3. Supabase > Authentication > Emails > SMTP: smtp.resend.com, port 465, user "resend", password = Resend API key (typed only into Supabase), sender hello@nonnegotiablesapp.com, name "Non Negotiables".
+4. Supabase > Authentication > Rate limits: raise emails per hour.
+5. Branded email templates (confirm, reset password, magic link), then turn "Confirm email" back on.
+6. Send a test sign-up and password reset; check they don't land in spam.
+
 ## Waiting on Apple / Google approval
 - [ ] Apple Developer: switch enrollment to Organization, then pay $99
 - [ ] Google Play Console: Organization account ($25)
