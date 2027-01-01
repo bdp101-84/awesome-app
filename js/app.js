@@ -438,7 +438,7 @@
   function renderTop() {
     $("stat-streak").textContent = G.streak;
     $("chip-streak").classList.toggle("dim", !isPerfect(today()));
-    $("stat-points").textContent = G.seasonPoints.toLocaleString();
+    $("stat-points").textContent = G.points.toLocaleString();
     $("stat-freezes").textContent = freezesLeft();
   }
 
@@ -630,7 +630,7 @@
 
   function renderRewards() {
     renderAddons();
-    $("r-points").textContent = G.seasonPoints.toLocaleString();
+    $("r-points").textContent = G.points.toLocaleString();
     $("r-badges").textContent = G.earned.length;
     $("r-best").textContent = G.best;
     const ms = $("milestones"); ms.replaceChildren();
@@ -678,10 +678,10 @@
   }
 
   function renderSeason() {
-    const now = new Date(), year = now.getFullYear(), end = new Date(year + 1, 0, 1);
+    const now = new Date(), end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    if ($("month-label")) $("month-label").textContent = `👑 ${MONTH_NAMES[now.getMonth()]} leaderboard`;
     const ms = end - now, days = Math.floor(ms / 864e5), hrs = Math.floor((ms % 864e5) / 36e5), mins = Math.floor((ms % 36e5) / 6e4);
-    $("season-label").textContent = `Season ${year}`;
-    const c = $("season-count"); c.replaceChildren();
+    const c = $("season-count"); if (!c) return; c.replaceChildren();
     [[days, "days"], [hrs, "hours"], [mins, "mins"]].forEach(([n, l]) => { const d = make("div"); d.append(make("b", "", n), make("span", "", l)); c.append(d); });
   }
 
@@ -1715,7 +1715,7 @@
   }
 
   // ---------------------------------------------------------------- supabase: account, leaderboard, rewards, chat
-  let currentUser = null, currentDisplayName = "", hasJoined = false, pointsColumn = true;
+  let currentUser = null, currentDisplayName = "", hasJoined = false, pointsColumn = true, boardHidden = false;
   let claudeConversation = [], claudeSending = false;
 
   function showNotice(message) { document.body.classList.toggle("has-open-panel", [...document.querySelectorAll(".modal")].some((m) => !m.hidden)); if (!$("gate").hidden) gateMsg(message); const n = $("notice"); n.textContent = message; n.hidden = false; clearTimeout(showNotice.t); showNotice.t = setTimeout(() => (n.hidden = true), 7000); }
@@ -1726,22 +1726,43 @@
     $("leaderboard-auth-form").hidden = signedIn;
     $("leaderboard-account").hidden = !signedIn;
     $("leaderboard-account-label").textContent = currentDisplayName ? `Signed in as ${currentDisplayName}` : "Signed in";
-    $("leaderboard-join").hidden = !signedIn || hasJoined;
-    $("leaderboard-leave").hidden = !signedIn || !hasJoined;
+    $("leaderboard-join").hidden = !signedIn || !boardHidden;
+    $("leaderboard-leave").hidden = !signedIn || boardHidden;
+    $("leaderboard-rename").hidden = !signedIn;
     refreshChatStatus();
   }
 
   const AV_COLORS = ["#ff7a1a", "#2f80ed", "#3fc35b", "#a46bff", "#ff4b4b", "#1fa8a0"];
-  let boardMode = "season";
+  let boardMode = "month";
   const boardChallenge = () => state.challenge?.id || openChallenge()?.id || null;
   async function loadLeaderboard() {
     const modes = $("board-mode"), cid = boardChallenge();
-    if (modes) { modes.hidden = !cid; if (!cid) boardMode = "season"; modes.querySelectorAll(".opt").forEach((o) => o.classList.toggle("on", o.dataset.mode === boardMode)); }
+    if (modes) {
+      const ch = modes.querySelector('[data-mode="challenge"]'); if (ch) ch.hidden = !cid;
+      if (!cid && boardMode === "challenge") boardMode = "month";
+      modes.querySelectorAll(".opt").forEach((o) => o.classList.toggle("on", o.dataset.mode === boardMode));
+    }
     if (boardMode === "challenge" && cid) {
       $("board-note").textContent = `${challengeInfo(cid).name}: days with all 8 non-negotiables kept. Join on the Today tab.`;
       const r = await supabaseClient.rpc("challenge_board", { p_challenge: cid });
       if (r.error) { drawLeaderboard([], "days"); $("leaderboard-list").firstElementChild.textContent = "The challenge leaderboard isn't switched on yet."; return; }
       return drawLeaderboard((r.data || []).map((x) => ({ ...x, score: x.kept, streak_days: null })), "days", "No one has joined the challenge yet. Be the first!");
+    }
+    // Ongoing board: every member, all-time points and longest streak (supabase-ranks-alltime.sql).
+    const all = await supabaseClient.rpc("get_alltime_board");
+    if (!all.error) {
+      const rows = [...(all.data || [])].sort((a, b) => (b.month_points || 0) - (a.month_points || 0) || b.points - a.points || a.display_name.localeCompare(b.display_name));
+      renderLeaders(rows);
+      if (boardMode === "streak") {
+        $("board-note").textContent = "Every member, ranked by their longest streak ever.";
+        return drawLeaderboard([...rows].sort((a, b) => b.best - a.best || b.points - a.points).map((r) => ({ ...r, score: r.best, sub: `${r.points.toLocaleString()} pts` })), "days");
+      }
+      if (boardMode === "points") {
+        $("board-note").textContent = "Every member, ranked by points since they joined.";
+        return drawLeaderboard([...rows].sort((a, b) => b.points - a.points || b.best - a.best).map((r) => ({ ...r, score: r.points, sub: `🔥 best ${r.best}` })), "pts");
+      }
+      $("board-note").textContent = "Every member, ranked by points this month. Everyone starts at zero on the 1st.";
+      return drawLeaderboard(rows.map((r) => ({ ...r, score: r.month_points || 0, sub: `🔥 ${r.streak_days}` })), "pts");
     }
     if ($("board-note")) $("board-note").textContent = "Ranked by verified points this season. Check-ins count while you're signed in.";
     const season = yearOf(today());
@@ -1753,6 +1774,30 @@
     const rows = res.data.map((r) => ({ ...r, score: pointsColumn ? (r.season === season ? r.points || 0 : 0) : r.streak_days }))
       .sort((a, b) => b.score - a.score || a.display_name.localeCompare(b.display_name));
     drawLeaderboard(rows, pointsColumn ? "pts" : "days");
+  }
+  // The banner at the top of Ranks: who leads in points and in longest streak.
+  function renderLeaders(rows) {
+    const box = $("leader-cards"); if (!box) return;
+    box.replaceChildren();
+    const card = (icon, label, name, val) => { const c = make("div", "leader-card"); c.append(make("span", "lc-icon", icon), make("small", "", label), make("b", "", name), make("span", "", val)); return c; };
+    // This month's leader (banner).
+    const lead = rows[0];
+    if (!lead || !lead.month_points) { $("leader-title").textContent = "The throne is empty"; box.append(make("p", "", "No points yet this month. Keep your non-negotiables today to take the lead!")); }
+    else {
+      $("leader-title").textContent = `👑 ${lead.display_name} is leading`;
+      box.append(card("📅", "This month", lead.display_name, `${lead.month_points.toLocaleString()} pts`));
+      const me = currentUser && rows.findIndex((r) => r.user_id === currentUser.id);
+      if (me > 0) box.append(card("⚔️", "You", `#${me + 1}`, `${(rows[me].month_points || 0).toLocaleString()} pts · ${(lead.month_points - (rows[me].month_points || 0)).toLocaleString()} behind`));
+    }
+    // All-time records.
+    const rec = $("record-cards"); if (!rec) return;
+    rec.replaceChildren();
+    const byPts = [...rows].sort((a, b) => b.points - a.points)[0], byStreak = [...rows].sort((a, b) => b.best - a.best || b.points - a.points)[0];
+    $("records-panel").hidden = !(byPts && byPts.points);
+    if (byPts && byPts.points) rec.append(card("🏆", "Most points ever", byPts.display_name, `${byPts.points.toLocaleString()} pts`));
+    if (byStreak && byStreak.best) rec.append(card("🔥", "Longest streak ever", byStreak.display_name, plural(byStreak.best, "day")));
+    const onNow = [...rows].sort((a, b) => b.streak_days - a.streak_days)[0];
+    if (onNow && onNow.streak_days) rec.append(card("⚡", "Longest streak going now", onNow.display_name, plural(onNow.streak_days, "day")));
   }
   function drawLeaderboard(rows, unit, empty = "No one has joined yet. Be the first!") {
     const list = $("leaderboard-list"); list.replaceChildren();
@@ -1771,7 +1816,7 @@
     }
     rows.forEach((r, i) => {
       const li = make("li", r.user_id === currentUser?.id ? "me" : "");
-      li.append(make("span", "n", String(i + 1)), make("span", "who", r.display_name), make("span", "v", `${r.score.toLocaleString()} ${unit === "days" && r.score === 1 ? "day" : unit}`), make("span", "sub", r.streak_days == null ? "" : `🔥${r.streak_days}`));
+      li.append(make("span", "n", String(i + 1)), make("span", "who", r.display_name), make("span", "v", `${r.score.toLocaleString()} ${unit === "days" && r.score === 1 ? "day" : unit}`), make("span", "sub", r.sub != null ? r.sub : r.streak_days == null ? "" : `🔥${r.streak_days}`));
       list.append(li);
     });
   }
@@ -1787,7 +1832,8 @@
     void syncBackup(); void checkAccess(); void pushChallengeJoin(); void syncPush(); setTimeout(() => void loadCoachHabits(), 2500);
     setTimeout(async () => { if (LN) await nativePermission(); promptNotifications(); }, 1500);
     void checkTrainAccess(); void checkNutritionAccess(); void fetchNutritionPlan(); void fetchFoodShare(); void fetchDM(true); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
-    setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
+    const hb = await supabaseClient.rpc("my_board_hidden"); boardHidden = hb.data === true; updateAuthUI();
+    setStatus(boardHidden ? "You're hidden from the leaderboard." : "You're on the leaderboard. Check-ins update it automatically.");
     try { await loadLeaderboard(); } catch (e) { console.warn("Leaderboard not loaded:", e?.message || e); }
     queueSync(0);
   }
@@ -1856,7 +1902,7 @@
     void sendCheckins();
     await loadMyStats();
     void loadRewardsServer();
-    if (hasJoined) await loadLeaderboard().catch((e) => console.warn(e));
+    await loadLeaderboard().catch((e) => console.warn(e));
   }
   // Required days go to the server too, so verified streaks follow the same rules.
   async function syncWeek(t) {
@@ -1887,7 +1933,15 @@
     if (G.streak > myStats.streak) msg += " Days checked off before you signed in stay on this device and don't count for prizes.";
     setStatus(msg);
   }
+  async function renameOnBoard() {
+    const name = (prompt("Your first name or a nickname for the leaderboard:", currentDisplayName.split(" ")[0] || "") || "").trim();
+    if (!name) return;
+    try { await upsertRow(name); currentDisplayName = name; hasJoined = true; updateAuthUI(); setStatus(`Saved! You show as ${name.split(/\s+/)[0]}.`); await loadLeaderboard(); }
+    catch (e) { showNotice(`Couldn't save: ${e.message || "unexpected error"}`); }
+  }
   async function joinLeaderboard() {
+    const h = await supabaseClient.rpc("set_board_hidden", { p_hidden: false });
+    if (!h.error) { boardHidden = false; updateAuthUI(); setStatus("You're back on the leaderboard."); await loadLeaderboard(); return; }
     const input = $("leaderboard-display-name");
     const name = (input.value.trim() || currentDisplayName).trim();
     if (!name) { go("ranks"); showNotice("Enter a display name first."); input.focus(); return; }
@@ -1898,6 +1952,9 @@
     } catch (e) { showNotice(`Could not join: ${e.message || "unexpected error"}`); }
   }
   async function leaveLeaderboard() {
+    if (!confirm("Hide yourself from the leaderboard? Other members won't see your name or points.")) return;
+    const h = await supabaseClient.rpc("set_board_hidden", { p_hidden: true });
+    if (!h.error) { boardHidden = true; updateAuthUI(); setStatus("You're hidden from the leaderboard."); await loadLeaderboard(); return; }
     try {
       const { error } = await supabaseClient.from("streak_leaderboard").delete().eq("user_id", currentUser.id);
       if (error) throw error;
@@ -1963,6 +2020,7 @@
     $("leaderboard-signin").addEventListener("click", signIn);
     $("leaderboard-join").addEventListener("click", joinLeaderboard);
     $("leaderboard-leave").addEventListener("click", leaveLeaderboard);
+    $("leaderboard-rename").addEventListener("click", () => void renameOnBoard());
     $("leaderboard-signout").addEventListener("click", signOut);
     $("delete-account").addEventListener("click", askDeleteAccount);
     initGate();

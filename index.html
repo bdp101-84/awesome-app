@@ -446,7 +446,7 @@
     <section id="view-rewards" class="view wrap" data-view="rewards" hidden>
       <section class="panel">
         <div class="stat-row">
-          <div class="stat"><b id="r-points">0</b><span>points this year</span></div>
+          <div class="stat"><b id="r-points">0</b><span>points all-time</span></div>
           <div class="stat"><b id="r-badges">0</b><span>badges</span></div>
           <div class="stat"><b id="r-best">0</b><span>best streak</span></div>
         </div>
@@ -472,25 +472,33 @@
     <!-- ================= RANKS ================= -->
     <section id="view-ranks" class="view wrap" data-view="ranks" hidden>
       <div class="prize">
-        <p class="kicker" style="color:#ffe08a" id="season-label">Season</p>
-        <h2>Year-end grand prize</h2>
-        <p style="font-weight:800;opacity:.9;max-width:520px;margin-top:6px">The Viking with the most points on December 31 wins the grand prize.</p>
+        <p class="kicker" style="color:#ffe08a" id="month-label">This month</p>
+        <h2 id="leader-title">Who's leading?</h2>
+        <p style="font-weight:800;opacity:.9;max-width:520px;margin-top:6px">Everyone starts at zero on the 1st. Most points by the end of the month wins the month.</p>
         <div class="count" id="season-count"></div>
+        <div class="leader-cards" id="leader-cards"><p style="font-weight:800;opacity:.9">Sign in to see the leaders.</p></div>
         <svg class="trophy" aria-hidden="true"><use href="#i-trophy"/></svg>
       </div>
       <div class="grid-2">
         <section class="panel" aria-labelledby="leaderboard-heading">
           <h2 id="leaderboard-heading">Leaderboard</h2>
-          <div class="seg board-mode" id="board-mode" hidden>
-            <button type="button" class="opt on" data-mode="season">Season</button>
-            <button type="button" class="opt" data-mode="challenge">Challenge</button>
+          <div class="seg board-mode" id="board-mode">
+            <button type="button" class="opt on" data-mode="month">📅 This month</button>
+            <button type="button" class="opt" data-mode="points">🏆 All-time</button>
+            <button type="button" class="opt" data-mode="streak">🔥 Streak</button>
+            <button type="button" class="opt" data-mode="challenge" hidden>Challenge</button>
           </div>
-          <p class="sub" id="board-note" style="margin:4px 0 10px">Ranked by verified points this season. Check-ins count while you're signed in.</p>
+          <p class="sub" id="board-note" style="margin:4px 0 10px">Every member, ranked by points this month.</p>
           <div id="leaderboard-config-warning" class="notice" hidden></div>
           <div id="podium" class="podium" hidden></div>
           <ol id="leaderboard-list" class="ranks" aria-label="Rankings">
             <li>The leaderboard appears after you sign in.</li>
           </ol>
+        </section>
+        <section class="panel" aria-labelledby="records-heading" id="records-panel" hidden>
+          <h2 id="records-heading">🏅 All-time records</h2>
+          <p class="sub" style="margin:4px 0 10px">The best ever, across every month.</p>
+          <div class="leader-cards records" id="record-cards"></div>
         </section>
         <section class="panel" aria-labelledby="shoutouts-heading" id="shoutouts-panel" hidden>
           <h2 id="shoutouts-heading">📣 Viking shout-outs</h2>
@@ -500,7 +508,7 @@
         <section class="panel" aria-labelledby="account-heading">
           <h2 id="account-heading">Your account</h2>
           <form id="leaderboard-auth-form">
-            <label class="lbl" for="leaderboard-display-name">Display name <span class="sub">(shown on the leaderboard)</span></label>
+            <label class="lbl" for="leaderboard-display-name">First name or nickname <span class="sub">(shown on the leaderboard)</span></label>
             <input id="leaderboard-display-name" class="field" maxlength="32" autocomplete="nickname" placeholder="Ragnar">
             <label class="lbl" for="leaderboard-email">Email</label>
             <input id="leaderboard-email" class="field" type="email" required autocomplete="email" placeholder="you@example.com">
@@ -515,8 +523,9 @@
             <p id="leaderboard-account-label" style="font-weight:900;font-size:18px"></p>
             <p class="sub">Your email is never shown.</p>
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
-              <button id="leaderboard-join" type="button" class="btn gold">Join the leaderboard</button>
-              <button id="leaderboard-leave" type="button" class="btn ghost" hidden>Stop sharing</button>
+              <button id="leaderboard-join" type="button" class="btn gold" hidden>Show me on the leaderboard</button>
+              <button id="leaderboard-rename" type="button" class="btn ghost">✏️ Change my leaderboard name</button>
+              <button id="leaderboard-leave" type="button" class="btn ghost" hidden>Hide me from the leaderboard</button>
               <button id="leaderboard-signout" type="button" class="btn ghost">Sign out</button>
             </div>
             <button id="delete-account" type="button" class="link-btn danger-link">Delete my account</button>
