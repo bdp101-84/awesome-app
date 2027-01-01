@@ -541,7 +541,7 @@
         tick.setAttribute("aria-pressed", String(Boolean(task.completed))); tick.setAttribute("aria-label", `Mark ${task.name} done`);
         tick.addEventListener("click", () => { task.completed = !task.completed; task.doneOn = task.completed ? today() : null; if (task.completed) sfx.check(); save(); refresh(); });
         const name = make("div", "row-name"); name.append(make("span", "", task.name));
-        const meta = make("small"); meta.append(make("span", `prio ${task.priority || "Medium"}`, task.priority || "Medium"), document.createTextNode(` ${task.category || ""}`));
+        const meta = make("small"); meta.append(make("span", `prio ${task.priority || "Medium"}`, `${task.priority || "Medium"} Priority`), document.createTextNode(` ${task.category || ""}`));
         if (!task.completed && task.added < t) {
           const days = Math.round((Date.parse(t) - Date.parse(task.added)) / 864e5);
           meta.append(make("span", "task-carry", days === 1 ? "🔁 from yesterday" : `🔁 ${days} days ago`));
