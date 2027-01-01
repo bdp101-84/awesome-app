@@ -857,3 +857,7 @@ html.nn-splash-on body > *:not(#nn-splash) { visibility: hidden; }
 .tab { position: relative; }
 .tab.has-dot::after { content: ""; position: absolute; top: 6px; right: 14px; width: 10px; height: 10px; border-radius: 50%; background: #ef4444; border: 2px solid #fff; }
 .dm-log .msg { text-align: left; }
+/* Pop-ups opened from Settings must appear in front of it. */
+#modal { z-index: 90; }
+/* Short notices float on top of any open panel. */
+body.has-open-panel .notice:not([hidden]) { position: fixed; left: 16px; right: 16px; top: max(16px, env(safe-area-inset-top)); z-index: 95; margin: 0; box-shadow: 0 10px 30px rgba(0,0,0,.2); }

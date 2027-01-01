@@ -1717,7 +1717,7 @@
   let currentUser = null, currentDisplayName = "", hasJoined = false, pointsColumn = true;
   let claudeConversation = [], claudeSending = false;
 
-  function showNotice(message) { if (!$("gate").hidden) gateMsg(message); const n = $("notice"); n.textContent = message; n.hidden = false; clearTimeout(showNotice.t); showNotice.t = setTimeout(() => (n.hidden = true), 7000); }
+  function showNotice(message) { document.body.classList.toggle("has-open-panel", [...document.querySelectorAll(".modal")].some((m) => !m.hidden)); if (!$("gate").hidden) gateMsg(message); const n = $("notice"); n.textContent = message; n.hidden = false; clearTimeout(showNotice.t); showNotice.t = setTimeout(() => (n.hidden = true), 7000); }
   const setStatus = (m) => { $("leaderboard-status").textContent = m; };
 
   function updateAuthUI() {
