@@ -57,7 +57,7 @@
     { id: "meals", name: "Nutrition programming", price: 100, desc: "Meal plans from your coach built around your goals, grocery lists, and weekly nutrition check-ins to adjust as you go. Food tracking itself is included with your membership.", icon: "meal" },
     { id: "bundle", name: "The full Viking bundle", price: 200, desc: "All four: weekly check-ins, a monthly 1-on-1, workout programs and meal plans.", icon: "chest", bundle: true }
   ];
-  const MEMBERSHIP = { id: "member", name: "Non Negotiables membership", price: 9.99, desc: "Support the app and keep every feature: streaks, badges, the leaderboard, check-ins and your Viking coach.", icon: "sun" };
+  const MEMBERSHIP = { id: "member", name: "Non Negotiables membership", price: 9.99, desc: "Everything you need to track: streaks, badges, food tracking with calorie and protein goals, workout logging with PRs and progress charts, the leaderboard, check-ins and your Viking coach. Add-ons are for when you want your coach to program your workouts or nutrition for you.", icon: "sun" };
   const CAN_BUY = !window.Capacitor?.isNativePlatform?.();
   const RATE_NOW = { type: "ratings", q: "Rate your life right now", hint: "1 = struggling, 5 = thriving" };
   const NPS = { type: "nps", key: "nps", q: "How likely are you to recommend Non Negotiables to a friend?" };
