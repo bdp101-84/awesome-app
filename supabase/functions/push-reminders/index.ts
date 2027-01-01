@@ -92,7 +92,7 @@ export async function vapidHeader(endpoint: string, publicKey: string, privateJw
 
 type Sub = { endpoint: string; p256dh: string; auth: string };
 type Keys = { publicKey: string; privateJwk: string };
-async function sendPush(sub: Sub, keys: Keys, msg: { title: string; body: string; tag?: string }) {
+async function sendPush(sub: Sub, keys: Keys, msg: { title: string; body: string; tag?: string; url?: string }) {
   const payload = await encryptPayload(sub.p256dh, sub.auth, enc.encode(JSON.stringify(msg)));
   const r = await fetch(sub.endpoint, {
     method: "POST",
@@ -200,6 +200,27 @@ export async function handler(req: Request) {
       const subs = await dbRows(`nn_push_subs?user_id=eq.${user}&select=endpoint,p256dh,auth`);
       let ok = 0;
       for (const s of subs) { const st = await sendPush(s as Sub, k, { title: "Reminders are on ✅", body: "We'll nudge you if your non-negotiables aren't done. Skål!", tag: "welcome" }); if (st < 300) ok++; }
+      return json({ sent: ok }, 200, origin);
+    }
+    if (body.action === "dm") {
+      // Someone just sent a direct message: notify the other person. Only the newest message from this sender,
+      // sent in the last 2 minutes, counts, so this can't be used to send anything else.
+      const user = await signedInUser(req);
+      if (!user) return json({ error: "Sign in first." }, 401, origin);
+      const since = new Date(Date.now() - 120000).toISOString();
+      const rows = await dbRows(`nn_dm_messages?or=(and(member_id.eq.${user},from_coach.is.false),and(coach_id.eq.${user},from_coach.is.true))&created_at=gt.${since}&order=id.desc&limit=1&select=id,member_id,coach_id,from_coach,body`);
+      const m = rows[0]; if (!m) return json({ sent: 0 }, 200, origin);
+      const to = m.from_coach ? m.member_id : m.coach_id;
+      let title = "💬 COACH replied";
+      if (!m.from_coach) {
+        const n = await dbRows(`streak_leaderboard?user_id=eq.${m.member_id}&select=display_name`).catch(() => []);
+        title = `💬 New message from ${(n[0]?.display_name || "a client").slice(0, 40)}`;
+      }
+      const text = String(m.body || ""), preview = text.length > 120 ? `${text.slice(0, 117)}…` : text;
+      const k = await keys();
+      const subs = await dbRows(`nn_push_subs?user_id=eq.${to}&enabled=is.true&select=endpoint,p256dh,auth`);
+      let ok = 0;
+      for (const sub of subs) { const st = await sendPush(sub as Sub, k, { title, body: preview, tag: `dm-${m.member_id}`, url: m.from_coach ? "./#coach" : "./#train" }); if (st < 300) ok++; }
       return json({ sent: ok }, 200, origin);
     }
     return json({ error: "Unknown action." }, 400, origin);

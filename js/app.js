@@ -2796,6 +2796,8 @@
       send.disabled = false;
       if (error) { showNotice(error.message || "Couldn't send. Check your internet and try again."); return; }
       input.value = ""; void load();
+      // Ping the other person's phone (if they turned on notifications).
+      void supabaseClient.functions.invoke("push-reminders", { body: { action: "dm" } }).catch(() => {});
     });
     openModal({ title: member ? `💬 ${member.display_name}` : "💬 COACH", body: [wrap], actions: member ? [{ label: "Back", cls: "btn ghost", run: () => void openCoachDMs() }] : [{ label: "Close", cls: "btn ghost" }] });
     await load();
