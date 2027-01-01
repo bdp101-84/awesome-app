@@ -845,3 +845,15 @@ html.nn-splash-on body > *:not(#nn-splash) { visibility: hidden; }
 .coach-btns { flex-wrap: wrap; }
 .grocery, .grocery-list li { text-align: left; }
 .cn-meal { flex: 0 0 136px; }
+
+/* Direct messages with COACH */
+.dm-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; border: 2px solid #ffd77a; background: #fff7e6; }
+.dm-card h2 { margin: 0; }
+.dm-card .sub { margin: 4px 0 0; }
+.dm-log { max-height: 50vh; min-height: 160px; }
+.dm-form { display: flex; gap: 8px; align-items: flex-end; }
+.dm-form .field { flex: 1; }
+.dm-add { margin-bottom: 8px; }
+.tab { position: relative; }
+.tab.has-dot::after { content: ""; position: absolute; top: 6px; right: 14px; width: 10px; height: 10px; border-radius: 50%; background: #ef4444; border: 2px solid #fff; }
+.dm-log .msg { text-align: left; }

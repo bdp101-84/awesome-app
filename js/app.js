@@ -1785,7 +1785,7 @@
     ACCESS.authReady = true; ACCESS.view = null; BACKUP.ready = true;
     void syncBackup(); void checkAccess(); void pushChallengeJoin(); void syncPush(); setTimeout(() => void loadCoachHabits(), 2500);
     setTimeout(async () => { if (LN) await nativePermission(); promptNotifications(); }, 1500);
-    void checkTrainAccess(); void checkNutritionAccess(); void fetchNutritionPlan(); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
+    void checkTrainAccess(); void checkNutritionAccess(); void fetchNutritionPlan(); void fetchDM(true); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
     setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
     try { await loadLeaderboard(); } catch (e) { console.warn("Leaderboard not loaded:", e?.message || e); }
     queueSync(0);
@@ -2087,6 +2087,7 @@
     if (VIEWS.includes(h)) window.scrollTo({ top: 0 });
     if (view === "train") void checkTrainAccess();
     if (view === "body") void checkNutritionAccess();
+    if ((view === "coach" || view === "today") && Date.now() - (fetchDM.at || 0) > 30000) { fetchDM.at = Date.now(); void fetchDM(true); }
     if ((view === "body" || view === "today") && Date.now() - (fetchNutritionPlan.at || 0) > 60000) { fetchNutritionPlan.at = Date.now(); void fetchNutritionPlan(); }
     else if (h) document.getElementById(h)?.scrollIntoView({ behavior: "smooth" });
   }
@@ -2729,6 +2730,116 @@
     openModal({ title: `🥗 ${client.display_name}'s meal plan`, body: [wrap], actions: [{ label: "Back", cls: "btn ghost", run: () => void openCoachNutrition() }] });
   }
 
+  // ------------------------------------------------------------------ Direct messages with COACH
+  // Only clients the coach turns on (supabase-coach-messages.sql) see "Message COACH". Nobody else can read a conversation.
+  const DM = { allowed: false, unread: 0, messages: [], coachUnread: 0 };
+  function dmDot() {
+    const tab = document.querySelector('.tab[data-view="coach"]'); if (!tab) return;
+    const n = DM.unread + DM.coachUnread;
+    tab.classList.toggle("has-dot", n > 0);
+    const b = $("coach-dms"); if (b) b.textContent = DM.coachUnread ? `💬 Messages (${DM.coachUnread})` : "💬 Messages";
+  }
+  async function fetchDM(notify) {
+    if (!supabaseClient || !currentUser) return;
+    const { data, error } = await supabaseClient.rpc("my_dm");
+    if (!error && data) {
+      const before = DM.unread;
+      DM.allowed = Boolean(data.allowed); DM.unread = Number(data.unread) || 0; DM.messages = data.messages || [];
+      if (notify && DM.unread > before) showNotice("💬 New message from COACH. It's on the Coach tab.");
+    }
+    if (T().coach) { const r = await supabaseClient.rpc("coach_dm_unread"); if (!r.error) DM.coachUnread = Number(r.data) || 0; }
+    renderDMCard(); dmDot();
+  }
+  function renderDMCard() {
+    const el = $("dm-card"); if (!el) return;
+    el.hidden = !DM.allowed; if (!DM.allowed) return;
+    el.replaceChildren();
+    const txt = make("div");
+    txt.append(make("h2", "", "💬 Message COACH"), make("p", "sub", DM.unread ? `${plural(DM.unread, "new message")} from COACH` : "Send COACH a message. COACH replies here, usually within a day."));
+    const b = make("button", "btn gold", DM.unread ? "Read" : "Open"); b.type = "button"; b.addEventListener("click", () => openDMThread(null));
+    el.append(txt, b);
+  }
+  // One chat screen for both sides. member = null for the client; { user_id, display_name } for the coach.
+  async function openDMThread(member) {
+    const wrap = make("div", "dm-thread");
+    const log = make("div", "chat-log dm-log"); log.setAttribute("role", "log"); log.setAttribute("aria-live", "polite");
+    const form = make("form", "dm-form");
+    const input = make("textarea", "field"); input.rows = 2; input.maxLength = 1000; input.placeholder = member ? `Reply to ${member.display_name}` : "Type a message to COACH";
+    input.setAttribute("aria-label", "Message");
+    const send = make("button", "btn gold", "Send"); send.type = "submit";
+    form.append(input, send);
+    wrap.append(log, form);
+    if (!member) wrap.append(make("p", "sub", "For emergencies, call 911. Messages are private between you and COACH."));
+    let last = "";
+    const draw = (msgs) => {
+      const sig = JSON.stringify(msgs.map((m) => m.id)); if (sig === last) return; last = sig;
+      log.replaceChildren();
+      if (!msgs.length) log.append(make("p", "sub", member ? "No messages yet. Say hi!" : "No messages yet. Say hi to COACH!"));
+      for (const m of msgs) {
+        const mine = member ? m.from_coach : !m.from_coach;
+        const d = make("div", `msg ${mine ? "user" : "assistant"}`);
+        const when = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(m.at));
+        d.append(make("small", "", `${mine ? "You" : member ? member.display_name : "COACH"} · ${when}`), document.createTextNode(m.body));
+        log.append(d);
+      }
+      log.scrollTop = log.scrollHeight;
+    };
+    const load = async () => {
+      if (member) { const { data, error } = await supabaseClient.rpc("coach_dm_thread", { p_user: member.user_id }); if (!error) draw(data || []); }
+      else { await supabaseClient.rpc("read_dm"); await fetchDM(false); draw(DM.messages); }
+    };
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = input.value.trim(); if (!body) return;
+      send.disabled = true;
+      const { error } = member ? await supabaseClient.rpc("coach_send_dm", { p_user: member.user_id, p_body: body }) : await supabaseClient.rpc("send_dm", { p_body: body });
+      send.disabled = false;
+      if (error) { showNotice(error.message || "Couldn't send. Check your internet and try again."); return; }
+      input.value = ""; void load();
+    });
+    openModal({ title: member ? `💬 ${member.display_name}` : "💬 COACH", body: [wrap], actions: member ? [{ label: "Back", cls: "btn ghost", run: () => void openCoachDMs() }] : [{ label: "Close", cls: "btn ghost" }] });
+    await load();
+    // Check for replies every 15 seconds while this screen is open.
+    const timer = setInterval(() => { if ($("modal").hidden || !document.body.contains(log)) { clearInterval(timer); void fetchDM(false); return; } void load(); }, 15000);
+  }
+  // Coach: Train > Coach tools > Messages. Pick who can message you, and read / reply.
+  async function openCoachDMs() {
+    const box = make("div", "cn-coach");
+    box.append(make("p", "sub", "Only the clients you turn on here can message you. Everyone else won't see the button."));
+    const list = make("ul", "ch-coach-list"); list.append(make("li", "sub", "Loading…"));
+    const addRow = make("form", "add-row dm-add");
+    const who = make("select", "field"); who.setAttribute("aria-label", "Member"); who.append(new Option("Loading…", ""));
+    const on = make("button", "btn small gold", "Turn on"); on.type = "submit";
+    addRow.append(who, on);
+    box.append(make("h3", "", "Let someone message you"), addRow, make("h3", "", "Clients who can message you"), list);
+    openModal({ title: "💬 Messages", body: box, actions: [{ label: "Done", cls: "btn ghost" }] });
+    const load = async () => {
+      const { data, error } = await supabaseClient.rpc("coach_dm_people");
+      list.replaceChildren();
+      if (error) { list.append(make("li", "sub", "Messages aren't set up yet. Run supabase-coach-messages.sql in Supabase.")); who.replaceChildren(new Option("—", "")); return; }
+      const allowed = data.filter((r) => r.allowed), others = data.filter((r) => !r.allowed);
+      who.replaceChildren(new Option(others.length ? "Pick a member" : "No other members", ""), ...others.map((r) => new Option(r.display_name, r.user_id)));
+      if (!allowed.length) list.append(make("li", "sub", "Nobody yet. Pick a member above and tap Turn on."));
+      for (const r of allowed) {
+        const li = make("li");
+        li.append(make("b", "", `${r.display_name}${r.unread ? ` · ${r.unread} new` : ""}`));
+        li.append(make("span", "sub", r.last_body ? `"${r.last_body.slice(0, 80)}${r.last_body.length > 80 ? "…" : ""}"` : "No messages yet"));
+        const open = make("button", "btn small gold", r.unread ? "Read" : "Open"); open.type = "button"; open.addEventListener("click", () => void openDMThread(r));
+        const off = make("button", "link-btn", "Turn off"); off.type = "button"; off.style.marginLeft = "12px";
+        off.addEventListener("click", async () => { if (!confirm(`Stop ${r.display_name} from messaging you? Old messages stay here.`)) return; await supabaseClient.rpc("coach_dm_allow", { p_user: r.user_id, p_on: false }); void load(); });
+        li.append(open, off); list.append(li);
+      }
+    };
+    addRow.addEventListener("submit", async (e) => {
+      e.preventDefault(); if (!who.value) { showNotice("Pick a member first."); return; }
+      const name = who.selectedOptions[0].textContent;
+      const { error } = await supabaseClient.rpc("coach_dm_allow", { p_user: who.value, p_on: true });
+      if (error) { showNotice(error.message); return; }
+      showNotice(`${name} can now message you. They'll see "Message COACH" on their Coach tab.`); void load();
+    });
+    await load(); void fetchDM(false);
+  }
+
   function renderBody() {
     renderFoodPanel();
     const B = state.body, E = bodyEntries(), W = E.filter((e) => e.kg), F = E.filter((e) => e.bf);
@@ -3328,7 +3439,7 @@
     if (!supabaseClient || !currentUser) return;
     const { data, error } = await supabaseClient.rpc("my_is_coach");
     if (error) return; // programs file not run yet
-    T().coach = data === true; save(); renderTrain();
+    T().coach = data === true; save(); renderTrain(); if (T().coach) void fetchDM(false);
   }
   async function fetchPrograms() {
     if (!supabaseClient || !currentUser || fetchPrograms.busy) return;
@@ -4133,6 +4244,7 @@
   }
   $("coach-habits").addEventListener("click", () => void openCoachHabits());
   $("coach-nutrition").addEventListener("click", () => void openCoachNutrition());
+  $("coach-dms").addEventListener("click", () => void openCoachDMs());
   $("ch-join").addEventListener("click", () => void joinChallenge());
   $("ch-share").addEventListener("click", (e) => void shareCard(e.currentTarget.dataset.kind || "day"));
   $("board-mode")?.addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o || o.dataset.mode === boardMode) return; boardMode = o.dataset.mode; if (supabaseClient && currentUser) loadLeaderboard().catch((er) => console.warn("Leaderboard not loaded:", er?.message || er)); });
