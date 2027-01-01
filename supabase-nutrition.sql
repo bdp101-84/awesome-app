@@ -1,8 +1,8 @@
--- Non Negotiables: Nutrition tracker add-on ($9.99/month). Run after supabase-stripe.sql and supabase-programs.sql.
+-- Non Negotiables: food tracking (included with the membership). Run after supabase-membership.sql.
 -- Paste all of this into Supabase > SQL Editor > New query, then click Run. Safe to run more than once.
 --
--- * New product "nutrition": the food tracker (snap a photo, AI estimates calories and macros) and
---   calorie / protein goals. Meal plans and the full bundle include it too. Coaches always have it.
+-- * Food tracking (snap a photo, AI estimates calories and macros; calorie / protein goals) comes with the
+--   membership. Coaches, the "nutrition" product, Meal plans and the full bundle also include it.
 -- * Food photos are read by the server and never stored. Each member can read up to 25 photos a day.
 
 -- The product list gets "nutrition".
@@ -21,7 +21,7 @@ returns boolean language sql stable security definer set search_path = public
 as $$
   select nn_is_coach(p_uid) or exists (
     select 1 from nn_entitlements e
-    where e.user_id = p_uid and e.product in ('nutrition', 'meals', 'bundle')
+    where e.user_id = p_uid and e.product in ('member', 'nutrition', 'meals', 'bundle')
       and (e.active_until is null or e.active_until > now()))
 $$;
 revoke all on function public.nn_has_nutrition(uuid) from public, anon, authenticated;

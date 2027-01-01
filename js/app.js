@@ -54,8 +54,7 @@
     { id: "coach-weekly", name: "Weekly coach check-ins", price: 5, desc: "Every week a coach reviews your progress, cheers your wins and keeps you accountable.", icon: "pen" },
     { id: "consult-monthly", name: "Monthly 1-on-1 consult", price: 100, desc: "A full 45-minute video call each month to dig into goals, nutrition, mindset and what's stuck. Deeper than the quick 15-minute check-in in Workout programs. Pick a time that works for you.", icon: "heart", booking: true },
     { id: "programs", name: "Workout programs", price: 100, desc: "Workout programs from your coach, personalized to your goals and the equipment you have access to, automated weekly accountability check-ins and a monthly 15-minute check-in with your coach. Logging lifts and cardio, PR alerts and progress charts come with every membership.", icon: "run" },
-    { id: "nutrition", name: "Nutrition tracker", price: 9.99, desc: "Snap a photo of your meal to log calories and macros. Set calorie and protein goals that check off on your Today tab.", icon: "meal" },
-    { id: "meals", name: "Meal plans", price: 100, desc: "Simple weekly meals and grocery lists that fit your goals. Includes the Nutrition tracker.", icon: "meal" },
+    { id: "meals", name: "Nutrition programming", price: 100, desc: "Meal plans from your coach built around your goals, grocery lists, and nutrition check-ins to adjust as you go. Food tracking itself is included with your membership.", icon: "meal" },
     { id: "bundle", name: "The full Viking bundle", price: 200, desc: "All four: weekly check-ins, a monthly 1-on-1, workout programs and meal plans.", icon: "chest", bundle: true }
   ];
   const MEMBERSHIP = { id: "member", name: "Non Negotiables membership", price: 9.99, desc: "Support the app and keep every feature: streaks, badges, the leaderboard, check-ins and your Viking coach.", icon: "sun" };
@@ -2164,14 +2163,14 @@
     return svg;
   }
 
-  // ------------------------------------------------------------------ Nutrition tracker (paid add-on, $9.99/month)
+  // ------------------------------------------------------------------ Food tracking (included with the membership)
   // Snap a photo of a meal: the server asks Claude for calories and macros (the photo isn't stored), the member
   // checks the numbers and saves. Calorie and protein goals show on Today and check themselves off (bonus points,
-  // never part of the streak). Members without the add-on see what it does and an Unlock button on the Body tab.
-  const FOOD_PRICE = 9.99, FOOD_KEEP_DAYS = 120, FOOD_IDS = ["food-cal", "food-protein"];
+  // never part of the streak). Personalized nutrition programming is the separate Meal plans add-on.
+  const FOOD_KEEP_DAYS = 120, FOOD_IDS = ["food-cal", "food-protein"];
   const MEALS = ["Breakfast", "Lunch", "Dinner", "Snack"];
   const FOOD = () => (state.food ||= { access: {}, goal: null, days: {} });
-  const hasNutrition = () => Boolean(FOOD().access.ok && FOOD().access.checked && Date.now() - Date.parse(FOOD().access.checked) < 7 * 864e5);
+  const hasNutrition = () => Boolean(currentUser && ((state.access?.uid === currentUser.id && state.access.member) || (FOOD().access.ok && FOOD().access.checked && Date.now() - Date.parse(FOOD().access.checked) < 7 * 864e5)));
   const foodDay = (d) => FOOD().days[d] || [];
   const foodTotals = (d) => foodDay(d).reduce((t, x) => ({ cal: t.cal + (x.cal || 0), p: t.p + (x.p || 0), c: t.c + (x.c || 0), f: t.f + (x.f || 0) }), { cal: 0, p: 0, c: 0, f: 0 });
   const n0 = (n) => Math.round(n).toLocaleString();
@@ -2229,16 +2228,19 @@
   // Today tab: a small card under the non-negotiables. Only for members with the add-on.
   function renderFoodCard() {
     const el = $("food-card"); if (!el) return;
-    el.hidden = !hasNutrition(); if (el.hidden) return;
-    el.replaceChildren();
     const t = today(), tot = foodTotals(t), G = FOOD().goal;
+    el.hidden = !hasNutrition() || (!G && !foodDay(t).length && FOOD().hideCard); if (el.hidden) return;
+    el.replaceChildren();
     const head = make("div", "food-head");
     head.append(make("b", "", "🍽️ Food today"));
     const add = make("button", "btn small gold", "📷 Log food"); add.type = "button"; add.addEventListener("click", () => openFoodAdd(t));
     head.append(add); el.append(head);
     if (!G) {
-      el.append(make("p", "sub", "Set a calorie goal and it checks itself off here, like your habits."));
-      const b = make("button", "btn small", "Set my goals"); b.type = "button"; b.addEventListener("click", openFoodGoals); el.append(b);
+      el.append(make("p", "sub", "New: snap a photo of a meal to count calories and protein. Set a goal and it checks itself off here, like your habits."));
+      const b = make("button", "btn small", "Set my goals"); b.type = "button"; b.addEventListener("click", openFoodGoals);
+      const no = make("button", "link-btn", "Not now"); no.type = "button"; no.style.marginLeft = "12px";
+      no.addEventListener("click", () => { FOOD().hideCard = true; save(); renderFoodCard(); showNotice("Hidden. Food tracking is always on your Body tab."); });
+      el.append(b); if (!foodDay(t).length) el.append(no);
     } else foodGoalRows(t, el);
     const more = make("p", "food-more");
     more.append(document.createTextNode(`Carbs ${n0(tot.c)} g · Fat ${n0(tot.f)} g · ${plural(foodDay(t).length, "food")} `));
@@ -2297,63 +2299,19 @@
   }
 
   function renderFoodLocked(el) {
-    const F = FOOD(), signedIn = Boolean(currentUser);
-    el.insertAdjacentHTML("beforeend", `<svg class="paywall-icon" aria-hidden="true"><use href="#i-lock"/></svg>`);
-    el.append(make("h2", "", "🍽️ Nutrition tracker"));
-    el.append(make("p", "sub", "Track what you eat without looking anything up."));
-    const ul = make("ul", "paywall-list");
-    for (const [a, b] of [["📷 Snap a photo of your meal", "Calories, protein, carbs and fat are filled in for you. Fix anything before you save."],
-      ["🎯 Calorie and protein goals", "They show on your Today tab and check themselves off when you hit them (+10 pts each)."],
-      ["📊 Your day and your week", "Totals for every meal, and your daily average for the last 7 days."]]) { const li = make("li", "", a); li.append(make("small", "", b)); ul.append(li); }
-    el.append(ul);
-    const price = F.promo ? `$${(F.promo.cents / 100).toFixed(2)}/month` : `$${FOOD_PRICE}/month`;
-    el.append(make("p", "paywall-price", price));
-    el.append(make("p", "sub", F.promo ? `Promo ${F.promo.code} applied. On top of your app membership. Cancel anytime.` : "Monthly add-on. Cancel anytime. Meal plans and the full bundle include it."));
-    if (!signedIn) {
-      const b = make("button", "btn block", "Sign in to unlock"); b.type = "button"; b.style.marginTop = "12px"; b.addEventListener("click", () => go("ranks")); el.append(b); return;
-    }
-    const want = !CAN_BUY && state.interest.nutrition && !state.interest.nutrition.removed;
-    if (CAN_BUY) {
-      const lbl = make("label", "lbl", "Have a promo code? Enter it here first 👇"); lbl.htmlFor = "food-promo"; lbl.style.cssText = "margin-top:14px;display:block";
-      const form = make("form", "add-row"); form.style.marginTop = "6px";
-      const input = make("input", "field"); input.id = "food-promo"; input.placeholder = "Promo code"; input.maxLength = 32; input.autocomplete = "off"; input.setAttribute("autocapitalize", "characters");
-      const ap = make("button", "btn small blue", "Apply"); ap.type = "submit";
-      form.append(input, ap); el.append(lbl, form);
-      form.addEventListener("submit", (e) => { e.preventDefault(); void applyFoodPromo(input.value.trim().toUpperCase()); });
-    }
-    const buy = make("button", "btn gold block", want ? "You're on the list ✓" : `Unlock for ${price}`); buy.type = "button"; buy.style.marginTop = "12px"; buy.disabled = Boolean(want);
-    buy.addEventListener("click", async () => {
-      if (CAN_BUY) {
-        const typed = ($("food-promo")?.value || "").trim().toUpperCase();
-        if (typed && typed !== FOOD().promo?.code && !(await applyFoodPromo(typed))) return;
-        void startCheckout("nutrition", FOOD().promo?.code); return;
-      }
-      state.interest.nutrition = { price: `$${FOOD_PRICE}/mo`, note: "From the Body tab", sent: false };
-      save(); void sendInterest(); renderFoodPanel(); renderAddons();
-      openModal({ title: "You're on the list!", viking: true, body: ["We'll unlock the Nutrition tracker on your account as soon as it's ready in the app.", "Already have access? Tap \"I already have access\"."], onOpen: (v) => v?.cheer?.() });
-    });
-    el.append(buy);
-    const re = make("button", "btn ghost block", "I already have access"); re.type = "button"; re.style.marginTop = "10px";
-    re.addEventListener("click", async () => {
-      re.disabled = true; re.textContent = "Checking…";
+    el.append(make("h2", "", "🍽️ Food tracking"));
+    el.append(make("p", "sub", currentUser ? "Food tracking is included with your membership. Tap below to turn it on." : "Sign in to track your food. It's included with your membership."));
+    const b = make("button", "btn gold block", currentUser ? "Turn on food tracking" : "Sign in"); b.type = "button"; b.style.marginTop = "12px";
+    b.addEventListener("click", async () => {
+      if (!currentUser) { go("ranks"); return; }
+      b.disabled = true; b.textContent = "Checking…";
       const err = await checkNutritionAccess();
-      if (hasNutrition()) { showNotice("Unlocked! 🍽️"); return; }
-      re.disabled = false; re.textContent = "I already have access";
-      openModal({ title: err ? "Couldn't check right now" : "Not on this account yet", body: err
-        ? ["We couldn't reach the server to check. Close the app, open it again, and try once more.", `Details: ${err}`]
-        : [`You're signed in as ${currentUser?.email || "this account"}. It doesn't have the Nutrition tracker yet.`, "If you just paid, wait a minute and try again. If you paid with a different account, sign out and sign in with that one."] });
+      if (hasNutrition()) return;
+      b.disabled = false; b.textContent = "Turn on food tracking";
+      openModal({ title: "Couldn't turn it on yet", body: err ? ["We couldn't reach the server. Close the app, open it again, and try once more.", `Details: ${err}`] : ["Food tracking comes with an active membership. If you just joined, wait a minute and try again."] });
     });
-    el.append(re);
+    el.append(b);
   }
-  async function applyFoodPromo(code) {
-    if (!code || !supabaseClient || !currentUser) return false;
-    const { data, error } = await supabaseClient.rpc("check_promo_code", { p_code: code, p_product: "nutrition" });
-    if (error) { showNotice("Couldn't check that code right now. Try again soon."); return false; }
-    if (data === null || data === undefined) { showNotice(`The code ${code} isn't valid. Check the spelling, or clear the box to pay full price.`); return false; }
-    FOOD().promo = { code, cents: data }; save(); renderFoodPanel();
-    say(`Code ${code} applied!`); return true;
-  }
-
   // Shrink a photo before sending it: 1024 px on the long side is plenty to recognise food.
   function shrinkPhoto(file) {
     return new Promise((resolve, reject) => {
