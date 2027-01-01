@@ -772,3 +772,47 @@ html.nn-splash-on body > *:not(#nn-splash) { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { #nn-splash { animation: none; } }
 
 .task-carry { margin-left: 6px; font-weight: 800; color: #b5651d; }
+
+/* Nutrition tracker */
+#food-panel { margin-bottom: 18px; }
+.food-card { margin-top: 12px; padding: 14px; border-radius: 18px; background: #fff7e6; border: 2px solid #ffd77a; }
+.food-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+.food-head b { font-size: 17px; }
+.food-goal { display: flex; gap: 12px; align-items: center; padding: 10px 0; }
+.food-goal + .food-goal { border-top: 1px solid rgba(0,0,0,.07); }
+.fg-tick { flex: 0 0 30px; height: 30px; border-radius: 50%; border: 2.5px solid #c8cfdc; display: grid; place-items: center; color: transparent; background: #fff; }
+.fg-tick svg { width: 16px; height: 16px; }
+.food-goal.done .fg-tick { background: #22c55e; border-color: #22c55e; color: #fff; }
+.fg-text { flex: 1; min-width: 0; }
+.fg-top { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; }
+.fg-top span { font-weight: 700; color: #4b5568; white-space: nowrap; }
+.fg-bar { height: 9px; border-radius: 9px; background: #e7eaf1; margin: 6px 0 4px; overflow: hidden; }
+.fg-bar span { display: block; height: 100%; border-radius: 9px; background: #3b82f6; transition: width .4s ease; }
+.food-goal.done .fg-bar span { background: #22c55e; }
+.food-goal.over .fg-bar span { background: #f59e0b; }
+.food-goal small { color: #5b6476; font-weight: 700; }
+.food-goal.over small { color: #b45309; }
+.food-more { margin: 6px 0 0; font-size: 14px; color: #5b6476; }
+.food-daynav { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 4px 0 12px; }
+.food-daynav b { min-width: 110px; text-align: center; font-size: 17px; }
+.food-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0; }
+.food-stats .stat { text-align: center; background: #f3f6fb; border-radius: 14px; padding: 10px 4px; }
+.food-stats .stat b { display: block; font-size: 18px; }
+.food-stats .stat span { font-size: 12px; color: #5b6476; }
+.food-goals { margin-bottom: 10px; }
+.food-meal h3 small { font-weight: 700; color: #5b6476; }
+.food-add .food-snap { font-size: 18px; padding: 16px; margin: 6px 0 14px; }
+.food-add .link-btn { margin-top: 10px; }
+.food-status { min-height: 1.2em; font-weight: 700; }
+.food-editor h3 { margin: 16px 0 8px; }
+.food-meals { margin-bottom: 10px; flex-wrap: wrap; }
+.food-item { border: 1.5px solid #e1e6ef; border-radius: 14px; padding: 10px; margin-bottom: 10px; }
+.food-item-top { display: flex; gap: 8px; align-items: center; }
+.food-item-top .field { flex: 1; font-weight: 800; }
+.food-portion { display: block; color: #5b6476; margin: 4px 2px 0; }
+.food-nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+.food-num span { display: block; font-size: 11px; font-weight: 800; color: #5b6476; margin-bottom: 2px; }
+.food-num .field { padding: 8px 6px; text-align: center; }
+.food-total { font-weight: 800; margin: 8px 0; }
+.food-goalform .seg { margin-bottom: 12px; flex-wrap: wrap; }
+.food-goalform .field { margin-bottom: 10px; }

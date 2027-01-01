@@ -12,6 +12,7 @@ const PRODUCTS: Record<string, { name: string; cents: number }> = {
   "consult-monthly": { name: "Monthly 1-on-1 consult", cents: 10000 },
   "programs": { name: "Workout programs + Train tab", cents: 10000 },
   "meals": { name: "Meal plans", cents: 10000 },
+  "nutrition": { name: "Nutrition tracker", cents: 999 },
   "bundle": { name: "The full Viking bundle", cents: 20000 }
 };
 const ACTIVE = new Set(["active", "trialing", "past_due"]);

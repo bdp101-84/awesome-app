@@ -54,7 +54,8 @@
     { id: "coach-weekly", name: "Weekly coach check-ins", price: 5, desc: "Every week a coach reviews your progress, cheers your wins and keeps you accountable.", icon: "pen" },
     { id: "consult-monthly", name: "Monthly 1-on-1 consult", price: 100, desc: "A full 45-minute video call each month to dig into goals, nutrition, mindset and what's stuck. Deeper than the quick 15-minute check-in in Workout programs. Pick a time that works for you.", icon: "heart", booking: true },
     { id: "programs", name: "Workout programs", price: 100, desc: "Workout programs from your coach, personalized to your goals and the equipment you have access to, automated weekly accountability check-ins and a monthly 15-minute check-in with your coach. Logging lifts and cardio, PR alerts and progress charts come with every membership.", icon: "run" },
-    { id: "meals", name: "Meal plans", price: 100, desc: "Simple weekly meals and grocery lists that fit your goals.", icon: "meal" },
+    { id: "nutrition", name: "Nutrition tracker", price: 9.99, desc: "Snap a photo of your meal to log calories and macros. Set calorie and protein goals that check off on your Today tab.", icon: "meal" },
+    { id: "meals", name: "Meal plans", price: 100, desc: "Simple weekly meals and grocery lists that fit your goals. Includes the Nutrition tracker.", icon: "meal" },
     { id: "bundle", name: "The full Viking bundle", price: 200, desc: "All four: weekly check-ins, a monthly 1-on-1, workout programs and meal plans.", icon: "chest", bundle: true }
   ];
   const MEMBERSHIP = { id: "member", name: "Non Negotiables membership", price: 9.99, desc: "Support the app and keep every feature: streaks, badges, the leaderboard, check-ins and your Viking coach.", icon: "sun" };
@@ -483,6 +484,7 @@
       b.addEventListener("click", () => questTap(req.id, b));
       li.append(b); list.append(li);
     }
+    renderFoodCard();
     const setup = $("goal-setup");
     if (setup) setup.hidden = Boolean(state.goalsChosen);
     const due = dueCheckin(), rb = $("checkin-due");
@@ -1407,7 +1409,7 @@
       if (i === 1 || i === 4) await syncFromStripe();
       await fetchEntitlements(); if (!owns(paid)) await new Promise((r) => setTimeout(r, 2500));
     }
-    await checkTrainAccess(); await checkAccess();
+    await checkTrainAccess(); await checkNutritionAccess(); await checkAccess();
     if (!owns(paid)) showNotice("Still unlocking. Wait a minute, then tap Check again. Your card is safe with Stripe.");
   }
 
@@ -1784,7 +1786,7 @@
     ACCESS.authReady = true; ACCESS.view = null; BACKUP.ready = true;
     void syncBackup(); void checkAccess(); void pushChallengeJoin(); void syncPush(); setTimeout(() => void loadCoachHabits(), 2500);
     setTimeout(async () => { if (LN) await nativePermission(); promptNotifications(); }, 1500);
-    void checkTrainAccess(); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
+    void checkTrainAccess(); void checkNutritionAccess(); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
     setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
     try { await loadLeaderboard(); } catch (e) { console.warn("Leaderboard not loaded:", e?.message || e); }
     queueSync(0);
@@ -2085,6 +2087,7 @@
     document.querySelectorAll(".tab").forEach((t) => (t.dataset.view === view ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
     if (VIEWS.includes(h)) window.scrollTo({ top: 0 });
     if (view === "train") void checkTrainAccess();
+    if (view === "body") void checkNutritionAccess();
     else if (h) document.getElementById(h)?.scrollIntoView({ behavior: "smooth" });
   }
   window.addEventListener("hashchange", route);
@@ -2161,7 +2164,327 @@
     return svg;
   }
 
+  // ------------------------------------------------------------------ Nutrition tracker (paid add-on, $9.99/month)
+  // Snap a photo of a meal: the server asks Claude for calories and macros (the photo isn't stored), the member
+  // checks the numbers and saves. Calorie and protein goals show on Today and check themselves off (bonus points,
+  // never part of the streak). Members without the add-on see what it does and an Unlock button on the Body tab.
+  const FOOD_PRICE = 9.99, FOOD_KEEP_DAYS = 120, FOOD_IDS = ["food-cal", "food-protein"];
+  const MEALS = ["Breakfast", "Lunch", "Dinner", "Snack"];
+  const FOOD = () => (state.food ||= { access: {}, goal: null, days: {} });
+  const hasNutrition = () => Boolean(FOOD().access.ok && FOOD().access.checked && Date.now() - Date.parse(FOOD().access.checked) < 7 * 864e5);
+  const foodDay = (d) => FOOD().days[d] || [];
+  const foodTotals = (d) => foodDay(d).reduce((t, x) => ({ cal: t.cal + (x.cal || 0), p: t.p + (x.p || 0), c: t.c + (x.c || 0), f: t.f + (x.f || 0) }), { cal: 0, p: 0, c: 0, f: 0 });
+  const n0 = (n) => Math.round(n).toLocaleString();
+  function mealNow() { const h = new Date().getHours(); return h < 11 ? "Breakfast" : h < 15 ? "Lunch" : h >= 17 && h < 21 ? "Dinner" : "Snack"; }
+
+  function calStatus(total, goal) {
+    const g = goal.cal, mode = goal.mode || "lose";
+    const done = mode === "gain" ? total >= g : mode === "maintain" ? total >= g * 0.9 && total <= g * 1.1 : total >= g * 0.8 && total <= g;
+    const over = mode === "gain" ? false : total > (mode === "maintain" ? g * 1.1 : g);
+    const label = mode === "gain" ? `${n0(g)} or more` : mode === "maintain" ? `about ${n0(g)}` : `${n0(g)} or less`;
+    const sub = over ? `Over by ${n0(total - g)}` : done ? "On target ✓" : `${n0(Math.max(0, g - total))} to go`;
+    return { done, over, label, sub };
+  }
+  // Keep today's bonus habits in step with what's logged: checked when the goal is met, unchecked if it no longer is.
+  function syncFoodHabits(celebrate) {
+    const G = FOOD().goal; if (!G || !hasNutrition()) return;
+    const t = today(), tot = foodTotals(t), list = (state.log[t] ||= []);
+    const want = { "food-cal": tot.cal > 0 && calStatus(tot.cal, G).done, "food-protein": G.protein > 0 && tot.p >= G.protein };
+    const hit = [];
+    for (const id of FOOD_IDS) {
+      const has = list.includes(id);
+      if (want[id] && !has) { list.push(id); hit.push(id === "food-cal" ? "Calorie goal" : "Protein goal"); }
+      if (!want[id] && has) state.log[t] = (state.log[t] || []).filter((x) => x !== id);
+    }
+    save();
+    if (celebrate && hit.length) { sfx.check(); showNotice(`🎯 ${hit.join(" and ")} hit! +${PTS_HABIT * hit.length} pts`); }
+  }
+
+  async function checkNutritionAccess() {
+    if (!supabaseClient || !currentUser) return;
+    const { data, error } = await supabaseClient.rpc("my_nutrition_access");
+    if (error) { console.warn("Nutrition access check failed:", error.message); return; }
+    const was = hasNutrition();
+    FOOD().access = { ok: data === true, checked: new Date().toISOString() }; save();
+    if (was !== hasNutrition()) refresh(); else { renderFoodCard(); renderFoodPanel(); }
+  }
+
+  function goalRow(name, have, sub, pct, done, over) {
+    const row = make("div", `food-goal${done ? " done" : ""}${over ? " over" : ""}`);
+    const tick = make("span", "fg-tick"); tick.innerHTML = useIcon("i-check", "");
+    const text = make("div", "fg-text");
+    const top = make("div", "fg-top"); top.append(make("b", "", name), make("span", "", have));
+    const bar = make("div", "fg-bar"); const fill = make("span"); fill.style.width = `${Math.min(100, Math.round(pct))}%`; bar.append(fill);
+    text.append(top, bar, make("small", "", sub));
+    row.append(tick, text); return row;
+  }
+  function foodGoalRows(d, host) {
+    const G = FOOD().goal, tot = foodTotals(d);
+    if (!G) return;
+    const cs = calStatus(tot.cal, G);
+    host.append(goalRow("Calories", `${n0(tot.cal)} / ${cs.label}`, tot.cal ? cs.sub : "Nothing logged yet", (tot.cal / G.cal) * 100, tot.cal > 0 && cs.done, cs.over));
+    if (G.protein > 0) host.append(goalRow("Protein", `${n0(tot.p)} / ${n0(G.protein)} g`, tot.p >= G.protein ? "Goal hit ✓" : `${n0(G.protein - tot.p)} g to go`, (tot.p / G.protein) * 100, tot.p >= G.protein, false));
+  }
+
+  // Today tab: a small card under the non-negotiables. Only for members with the add-on.
+  function renderFoodCard() {
+    const el = $("food-card"); if (!el) return;
+    el.hidden = !hasNutrition(); if (el.hidden) return;
+    el.replaceChildren();
+    const t = today(), tot = foodTotals(t), G = FOOD().goal;
+    const head = make("div", "food-head");
+    head.append(make("b", "", "🍽️ Food today"));
+    const add = make("button", "btn small gold", "📷 Log food"); add.type = "button"; add.addEventListener("click", () => openFoodAdd(t));
+    head.append(add); el.append(head);
+    if (!G) {
+      el.append(make("p", "sub", "Set a calorie goal and it checks itself off here, like your habits."));
+      const b = make("button", "btn small", "Set my goals"); b.type = "button"; b.addEventListener("click", openFoodGoals); el.append(b);
+    } else foodGoalRows(t, el);
+    const more = make("p", "food-more");
+    more.append(document.createTextNode(`Carbs ${n0(tot.c)} g · Fat ${n0(tot.f)} g · ${plural(foodDay(t).length, "food")} `));
+    const see = make("button", "link-btn", "See all"); see.type = "button"; see.addEventListener("click", () => go("body"));
+    more.append(see); el.append(more);
+  }
+
+  // Body tab: the full log for members, or what the add-on does for everyone else.
+  let foodViewDay = null;
+  function renderFoodPanel() {
+    const el = $("food-panel"); if (!el) return;
+    el.replaceChildren(); el.classList.toggle("paywall", !hasNutrition());
+    if (!hasNutrition()) { renderFoodLocked(el); return; }
+    const t = today(); if (!foodViewDay || foodViewDay > t) foodViewDay = t;
+    const d = foodViewDay, tot = foodTotals(d);
+    const head = make("div", "panel-head");
+    head.append(make("h2", "", "🍽️ Food"));
+    const btns = make("div", "head-btns");
+    const goals = make("button", "btn small ghost", FOOD().goal ? "🎯 Goals" : "🎯 Set goals"); goals.type = "button"; goals.addEventListener("click", openFoodGoals);
+    btns.append(goals); head.append(btns); el.append(head);
+
+    const nav = make("div", "food-daynav");
+    const prev = make("button", "btn small ghost", "‹"); prev.type = "button"; prev.setAttribute("aria-label", "Day before");
+    prev.addEventListener("click", () => { foodViewDay = addDays(d, -1); renderFoodPanel(); });
+    const next = make("button", "btn small ghost", "›"); next.type = "button"; next.setAttribute("aria-label", "Next day"); next.disabled = d >= t;
+    next.addEventListener("click", () => { foodViewDay = addDays(d, 1); renderFoodPanel(); });
+    const label = d === t ? "Today" : d === addDays(t, -1) ? "Yesterday" : new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(new Date(`${d}T12:00`));
+    nav.append(prev, make("b", "", label), next); el.append(nav);
+
+    const add = make("button", "btn gold block", "📷 Log food"); add.type = "button"; add.addEventListener("click", () => openFoodAdd(d)); el.append(add);
+    const stats = make("div", "food-stats");
+    for (const [v, l] of [[n0(tot.cal), "calories"], [`${n0(tot.p)} g`, "protein"], [`${n0(tot.c)} g`, "carbs"], [`${n0(tot.f)} g`, "fat"]]) { const s = make("div", "stat"); s.append(make("b", "", v), make("span", "", l)); stats.append(s); }
+    el.append(stats);
+    const goalsHost = make("div", "food-goals"); foodGoalRows(d, goalsHost); if (goalsHost.children.length) el.append(goalsHost);
+
+    const items = foodDay(d);
+    if (!items.length) el.append(make("p", "empty", d === t ? "Nothing logged yet today. Tap Log food and snap a photo of your meal." : "Nothing logged this day."));
+    for (const meal of MEALS) {
+      const mine = items.filter((x) => (x.meal || "Snack") === meal);
+      if (!mine.length) continue;
+      const g = make("section", "group food-meal");
+      const h = make("h3"); h.append(make("span", "", meal), make("small", "", ` ${n0(mine.reduce((n, x) => n + (x.cal || 0), 0))} cal`)); g.append(h);
+      for (const x of mine) {
+        const row = make("div", "row");
+        const name = make("div", "row-name"); name.append(make("span", "", x.name));
+        name.append(make("small", "", [x.portion, `${n0(x.cal)} cal · P ${n0(x.p)} · C ${n0(x.c)} · F ${n0(x.f)}`].filter(Boolean).join(" · ")));
+        const rm = make("button", "link-btn", "Delete"); rm.type = "button"; rm.setAttribute("aria-label", `Delete ${x.name}`);
+        rm.addEventListener("click", () => { FOOD().days[d] = foodDay(d).filter((y) => y.id !== x.id); if (d === t) syncFoodHabits(false); save(); refresh(); });
+        row.append(name, rm); g.append(row);
+      }
+      el.append(g);
+    }
+    // Last 7 days, for a quick sense of the week.
+    const week = []; for (let i = 0; i < 7; i++) { const dd = addDays(t, -i); if (foodDay(dd).length) week.push(foodTotals(dd)); }
+    if (week.length > 1) el.append(make("p", "sub food-week", `Last 7 days (${plural(week.length, "day")} logged): about ${n0(week.reduce((n, x) => n + x.cal, 0) / week.length)} calories and ${n0(week.reduce((n, x) => n + x.p, 0) / week.length)} g protein a day.`));
+  }
+
+  function renderFoodLocked(el) {
+    const F = FOOD(), signedIn = Boolean(currentUser);
+    el.insertAdjacentHTML("beforeend", `<svg class="paywall-icon" aria-hidden="true"><use href="#i-lock"/></svg>`);
+    el.append(make("h2", "", "🍽️ Nutrition tracker"));
+    el.append(make("p", "sub", "Track what you eat without looking anything up."));
+    const ul = make("ul", "paywall-list");
+    for (const [a, b] of [["📷 Snap a photo of your meal", "Calories, protein, carbs and fat are filled in for you. Fix anything before you save."],
+      ["🎯 Calorie and protein goals", "They show on your Today tab and check themselves off when you hit them (+10 pts each)."],
+      ["📊 Your day and your week", "Totals for every meal, and your daily average for the last 7 days."]]) { const li = make("li", "", a); li.append(make("small", "", b)); ul.append(li); }
+    el.append(ul);
+    const price = F.promo ? `$${(F.promo.cents / 100).toFixed(2)}/month` : `$${FOOD_PRICE}/month`;
+    el.append(make("p", "paywall-price", price));
+    el.append(make("p", "sub", F.promo ? `Promo ${F.promo.code} applied. On top of your app membership. Cancel anytime.` : "Monthly add-on. Cancel anytime. Meal plans and the full bundle include it."));
+    if (!signedIn) {
+      const b = make("button", "btn block", "Sign in to unlock"); b.type = "button"; b.style.marginTop = "12px"; b.addEventListener("click", () => go("ranks")); el.append(b); return;
+    }
+    const want = !CAN_BUY && state.interest.nutrition && !state.interest.nutrition.removed;
+    if (CAN_BUY) {
+      const lbl = make("label", "lbl", "Have a promo code? Enter it here first 👇"); lbl.htmlFor = "food-promo"; lbl.style.cssText = "margin-top:14px;display:block";
+      const form = make("form", "add-row"); form.style.marginTop = "6px";
+      const input = make("input", "field"); input.id = "food-promo"; input.placeholder = "Promo code"; input.maxLength = 32; input.autocomplete = "off"; input.setAttribute("autocapitalize", "characters");
+      const ap = make("button", "btn small blue", "Apply"); ap.type = "submit";
+      form.append(input, ap); el.append(lbl, form);
+      form.addEventListener("submit", (e) => { e.preventDefault(); void applyFoodPromo(input.value.trim().toUpperCase()); });
+    }
+    const buy = make("button", "btn gold block", want ? "You're on the list ✓" : `Unlock for ${price}`); buy.type = "button"; buy.style.marginTop = "12px"; buy.disabled = Boolean(want);
+    buy.addEventListener("click", async () => {
+      if (CAN_BUY) {
+        const typed = ($("food-promo")?.value || "").trim().toUpperCase();
+        if (typed && typed !== FOOD().promo?.code && !(await applyFoodPromo(typed))) return;
+        void startCheckout("nutrition", FOOD().promo?.code); return;
+      }
+      state.interest.nutrition = { price: `$${FOOD_PRICE}/mo`, note: "From the Body tab", sent: false };
+      save(); void sendInterest(); renderFoodPanel(); renderAddons();
+      openModal({ title: "You're on the list!", viking: true, body: ["We'll unlock the Nutrition tracker on your account as soon as it's ready in the app.", "Already have access? Tap \"I already have access\"."], onOpen: (v) => v?.cheer?.() });
+    });
+    el.append(buy);
+    const re = make("button", "btn ghost block", "I already have access"); re.type = "button"; re.style.marginTop = "10px";
+    re.addEventListener("click", async () => { await checkNutritionAccess(); if (!hasNutrition()) showNotice("No access on this account yet. If you just paid, give it a minute and try again."); });
+    el.append(re);
+  }
+  async function applyFoodPromo(code) {
+    if (!code || !supabaseClient || !currentUser) return false;
+    const { data, error } = await supabaseClient.rpc("check_promo_code", { p_code: code, p_product: "nutrition" });
+    if (error) { showNotice("Couldn't check that code right now. Try again soon."); return false; }
+    if (data === null || data === undefined) { showNotice(`The code ${code} isn't valid. Check the spelling, or clear the box to pay full price.`); return false; }
+    FOOD().promo = { code, cents: data }; save(); renderFoodPanel();
+    say(`Code ${code} applied!`); return true;
+  }
+
+  // Shrink a photo before sending it: 1024 px on the long side is plenty to recognise food.
+  function shrinkPhoto(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        resolve(c.toDataURL("image/jpeg", 0.8).split(",")[1]);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That photo couldn't be opened. Try another one.")); };
+      img.src = url;
+    });
+  }
+
+  function openFoodAdd(day = today()) {
+    if (!hasNutrition()) { go("body"); return; }
+    const wrap = make("div", "food-add");
+    const file = make("input"); file.type = "file"; file.accept = "image/*"; file.hidden = true;
+    const snap = make("button", "btn gold block food-snap", "📷 Take or choose a photo"); snap.type = "button";
+    const hintL = make("label", "lbl", "What is it? (optional, helps accuracy)"); hintL.htmlFor = "food-hint";
+    const hint = make("input", "field"); hint.id = "food-hint"; hint.placeholder = "e.g. 2 eggs, toast with butter"; hint.maxLength = 200;
+    const manual = make("button", "link-btn", "✏️ Type it in instead"); manual.type = "button";
+    const status = make("p", "sub food-status"); status.setAttribute("aria-live", "polite");
+    const editor = make("div", "food-editor"); editor.hidden = true;
+    wrap.append(make("p", "", "Snap a photo of your meal. We'll fill in calories and macros, and you can fix anything before saving."), snap, file, hintL, hint, manual, status, editor);
+    snap.addEventListener("click", () => file.click());
+    manual.addEventListener("click", () => showEditor([{ name: hint.value.trim() || "", portion: "", calories: 0, protein: 0, carbs: 0, fat: 0 }], ""));
+    file.addEventListener("change", async () => {
+      const f = file.files?.[0]; file.value = ""; if (!f) return;
+      snap.disabled = true; status.textContent = "Reading your photo… about 10 seconds.";
+      try {
+        const data = await shrinkPhoto(f);
+        const r = await supabaseClient.functions.invoke("claude-chat", { body: { action: "food", model: $("claude-model-selector").value, image: { type: "image/jpeg", data }, hint: hint.value.trim() } });
+        if (r.error) throw r.error;
+        const items = Array.isArray(r.data?.items) ? r.data.items : [];
+        if (!items.length) { status.textContent = "We couldn't spot any food in that photo. Try again, or type it in."; return; }
+        status.textContent = "";
+        showEditor(items, r.data.note || "");
+      } catch (e) { status.textContent = e?.context ? await chatError(e) : e?.message || "Couldn't read that photo. Try again, or type it in."; }
+      finally { snap.disabled = false; }
+    });
+
+    function showEditor(items, note) {
+      editor.hidden = false; editor.replaceChildren();
+      let meal = day === today() ? mealNow() : "Lunch";
+      const seg = make("div", "seg food-meals"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Meal");
+      const segBtns = MEALS.map((m) => { const b = make("button", `opt${m === meal ? " on" : ""}`, m); b.type = "button"; b.addEventListener("click", () => { meal = m; segBtns.forEach((x) => x.classList.toggle("on", x === b)); saveBtn.textContent = `Save to ${meal}`; }); return b; });
+      seg.append(...segBtns);
+      const list = make("div", "food-items");
+      const total = make("p", "food-total");
+      const rows = [];
+      const num = (label, v) => { const l = make("label", "food-num"); const i = make("input", "field"); i.type = "number"; i.inputMode = "numeric"; i.min = "0"; i.max = "9999"; i.value = String(v || 0); l.append(make("span", "", label), i); return [l, i]; };
+      function addRow(it) {
+        const box = make("div", "food-item");
+        const top = make("div", "food-item-top");
+        const name = make("input", "field"); name.value = it.name || ""; name.placeholder = "Food name"; name.maxLength = 60; name.setAttribute("aria-label", "Food name");
+        const x = make("button", "link-btn", "✕"); x.type = "button"; x.setAttribute("aria-label", "Remove this food");
+        top.append(name, x);
+        const [lc, cal] = num("Calories", it.calories), [lp, p] = num("Protein g", it.protein), [lcb, c] = num("Carbs g", it.carbs), [lf, f] = num("Fat g", it.fat);
+        const nums = make("div", "food-nums"); nums.append(lc, lp, lcb, lf);
+        box.append(top); if (it.portion) box.append(make("small", "food-portion", it.portion)); box.append(nums);
+        const row = { box, name, cal, p, c, f, portion: it.portion || "" };
+        x.addEventListener("click", () => { rows.splice(rows.indexOf(row), 1); box.remove(); upd(); });
+        [cal, p, c, f].forEach((i) => i.addEventListener("input", upd));
+        rows.push(row); list.append(box);
+      }
+      const v = (i) => Math.max(0, Math.min(9999, Math.round(Number(i.value) || 0)));
+      function upd() {
+        const t = rows.reduce((a, r) => ({ cal: a.cal + v(r.cal), p: a.p + v(r.p), c: a.c + v(r.c), f: a.f + v(r.f) }), { cal: 0, p: 0, c: 0, f: 0 });
+        total.textContent = `Total: ${n0(t.cal)} cal · ${n0(t.p)} g protein · ${n0(t.c)} g carbs · ${n0(t.f)} g fat`;
+        saveBtn.disabled = !rows.length;
+      }
+      const more = make("button", "link-btn", "+ Add another food"); more.type = "button";
+      more.addEventListener("click", () => { addRow({}); upd(); rows[rows.length - 1].name.focus(); });
+      const saveBtn = make("button", "btn gold block", `Save to ${meal}`); saveBtn.type = "button";
+      saveBtn.addEventListener("click", () => {
+        const keep = rows.filter((r) => r.name.value.trim() || v(r.cal));
+        if (!keep.length) { showNotice("Add a food name or calories first."); return; }
+        const arr = (FOOD().days[day] ||= []);
+        for (const r of keep) arr.push({ id: `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`, name: r.name.value.trim() || "Food", portion: r.portion, cal: v(r.cal), p: v(r.p), c: v(r.c), f: v(r.f), meal, at: new Date().toISOString() });
+        const cutoff = addDays(today(), -FOOD_KEEP_DAYS);
+        for (const k of Object.keys(FOOD().days)) if (k < cutoff) delete FOOD().days[k];
+        save(); closeModal();
+        if (day === today()) syncFoodHabits(true);
+        foodViewDay = day; refresh();
+        const added = keep.reduce((n, r) => n + v(r.cal), 0);
+        if (!(day === today() && FOOD().goal)) showNotice(`Logged ${plural(keep.length, "food")} · ${n0(added)} cal`);
+      });
+      items.forEach(addRow);
+      editor.append(make("h3", "", "Check and save"), seg, list, more, total);
+      if (note) editor.append(make("p", "sub", note));
+      editor.append(make("p", "sub", "Photo estimates can be off. Change anything that looks wrong."), saveBtn);
+      upd();
+      editor.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+    openModal({ title: day === today() ? "Log food" : `Log food for ${day}`, body: [wrap], actions: [{ label: "Close", cls: "btn ghost" }] });
+  }
+
+  function openFoodGoals() {
+    const F = FOOD(), cur = F.goal || {};
+    let mode = cur.mode || (state.body?.goal === "gain" ? "gain" : state.body?.goal === "maintain" ? "maintain" : "lose");
+    const wrap = make("div", "food-goalform");
+    const seg = make("div", "seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Your goal");
+    const MODES = [["lose", "Lose weight"], ["maintain", "Maintain"], ["gain", "Build muscle"]];
+    const btns = MODES.map(([k, l]) => { const b = make("button", `opt${k === mode ? " on" : ""}`, l); b.type = "button"; b.addEventListener("click", () => { mode = k; btns.forEach((x) => x.classList.toggle("on", x === b)); explain(); }); return b; });
+    seg.append(...btns);
+    const calL = make("label", "lbl", "Daily calories"); calL.htmlFor = "food-goal-cal";
+    const cal = make("input", "field"); cal.id = "food-goal-cal"; cal.type = "number"; cal.inputMode = "numeric"; cal.min = "800"; cal.max = "6000"; cal.value = cur.cal || "";
+    const pL = make("label", "lbl", "Daily protein (grams)"); pL.htmlFor = "food-goal-p";
+    const p = make("input", "field"); p.id = "food-goal-p"; p.type = "number"; p.inputMode = "numeric"; p.min = "0"; p.max = "400"; p.value = cur.protein ?? "";
+    const how = make("p", "sub");
+    function explain() { how.textContent = mode === "lose" ? "Checks off when you eat close to your number without going over." : mode === "gain" ? "Checks off when you reach your number." : "Checks off when you're within 10% of your number."; }
+    explain();
+    const sug = make("button", "btn small ghost", "✨ Suggest numbers for me"); sug.type = "button";
+    const sugNote = make("p", "sub");
+    sug.addEventListener("click", () => {
+      const last = [...(state.body?.entries || [])].filter((e) => e.kg).sort((a, b) => (a.d < b.d ? -1 : 1)).pop();
+      if (!last) { cal.value = 2000; p.value = 120; sugNote.textContent = "Starting numbers. Log your weight on this tab for a suggestion that fits you."; return; }
+      const lb = last.kg * 2.2046;
+      cal.value = Math.round((lb * (mode === "lose" ? 12 : mode === "gain" ? 16 : 14)) / 50) * 50;
+      p.value = Math.min(250, Math.round((lb * 0.8) / 5) * 5);
+      sugNote.textContent = `Based on your weight of ${Math.round(state.body.unit === "kg" ? last.kg : lb)} ${state.body.unit || "lb"}. Change them anytime.`;
+    });
+    wrap.append(make("p", "", "What's your goal?"), seg, calL, cal, pL, p, how, sug, sugNote,
+      make("p", "sub", "General estimates, not medical advice. If you have a health condition, check with your doctor."));
+    const actions = [{ label: "Save goals", cls: "btn gold", run: () => {
+      const c = Math.round(Number(cal.value) || 0), pr = Math.round(Number(p.value) || 0);
+      if (!c) { showNotice("Type a daily calorie number, or tap Suggest numbers for me."); return; }
+      F.goal = { mode, cal: Math.max(800, Math.min(6000, c)), protein: Math.max(0, Math.min(400, pr)) }; save();
+      syncFoodHabits(false); refresh(); showNotice("Goals saved. They're on your Today tab now.");
+    } }];
+    if (F.goal) actions.push({ label: "Remove goals", cls: "btn ghost", run: () => { F.goal = null; const t = today(); state.log[t] = (state.log[t] || []).filter((x) => !FOOD_IDS.includes(x)); save(); refresh(); } });
+    actions.push({ label: "Cancel", cls: "btn ghost" });
+    openModal({ title: "🎯 Nutrition goals", body: [wrap], actions });
+  }
+
   function renderBody() {
+    renderFoodPanel();
     const B = state.body, E = bodyEntries(), W = E.filter((e) => e.kg), F = E.filter((e) => e.bf);
     if (!$("body-date").value) $("body-date").value = today();
     $("body-date").max = today();
@@ -2337,7 +2660,7 @@
   // Compact view: smaller Viking, tighter cards, two habits per row, so more fits on a phone screen.
   // The challenge card sits under the 8 non-negotiables so the list starts on the first screen.
   // Cards that come and go (check-in, note to self, Apple Health, the challenge) sit under the list too.
-  if ($("nn-list")) { let after = $("nn-list"); for (const id of ["checkin-due", "note-reminder", "health-card", "challenge-card"]) { const el = $(id); if (el) { after.after(el); after = el; } } }
+  if ($("nn-list")) { let after = $("nn-list"); for (const id of ["food-card", "checkin-due", "note-reminder", "health-card", "challenge-card"]) { const el = $(id); if (el) { after.after(el); after = el; } } }
   const applyCompact = () => document.body.classList.toggle("compact", !!state.settings.compact);
   $("compact-on").addEventListener("change", (e) => { state.settings.compact = e.target.checked; save(); applyCompact(); });
   applyCompact();

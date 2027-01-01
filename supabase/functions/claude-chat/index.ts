@@ -25,6 +25,31 @@ const MAX_MESSAGES = 20;
 const MAX_MESSAGE_LENGTH = 4000;
 const MAX_TOTAL_LENGTH = 20000;
 const MAX_BODY_BYTES = 32000;
+// Food photos (Nutrition tracker add-on): one small picture per request, read and never stored.
+const FOOD_MAX_BODY_BYTES = 1500000;
+const FOOD_DAILY_LIMIT = 25;
+const FOOD_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const FOOD_PROMPT = `You estimate nutrition from a photo of food for a habit-tracking app.
+List each food you can see with a realistic portion. Estimate calories and grams of protein, carbs and fat.
+If the person added a note, trust it for what the food is and how much.
+If the photo shows no food, return an empty list.
+Reply with JSON only, no other text, in exactly this shape:
+{"items":[{"name":"Grilled chicken breast","portion":"about 6 oz","calories":280,"protein":52,"carbs":0,"fat":6}],"note":"one short tip or caveat, or empty"}`;
+
+function num(v: unknown) { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 && n < 10000 ? n : 0; }
+function parseFoodReply(text: string) {
+  const start = text.indexOf("{"), end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    const raw = JSON.parse(text.slice(start, end + 1));
+    if (!isRecord(raw) || !Array.isArray(raw.items)) return null;
+    const items = raw.items.filter(isRecord).slice(0, 12).map((it) => ({
+      name: String(it.name || "Food").slice(0, 60), portion: String(it.portion || "").slice(0, 40),
+      calories: num(it.calories), protein: num(it.protein), carbs: num(it.carbs), fat: num(it.fat)
+    }));
+    return { items, note: typeof raw.note === "string" ? raw.note.slice(0, 200) : "" };
+  } catch { return null; }
+}
 
 function getDefaultSupabaseKey(variableName: string, legacyVariableName: string) {
   const rawKeys = Deno.env.get(variableName);
@@ -148,17 +173,21 @@ Deno.serve(async request => {
   }
 
   const contentLength = Number(request.headers.get("content-length") || 0);
-  if (contentLength > MAX_BODY_BYTES) {
+  if (contentLength > FOOD_MAX_BODY_BYTES) {
     return jsonResponse({ error: "That request is too large. Shorten the conversation and try again." }, 413, origin);
   }
 
   let body: unknown;
   try {
     const rawBody = await request.text();
-    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+    const size = new TextEncoder().encode(rawBody).byteLength;
+    if (size > FOOD_MAX_BODY_BYTES) {
       return jsonResponse({ error: "That request is too large. Shorten the conversation and try again." }, 413, origin);
     }
     body = JSON.parse(rawBody);
+    if (!(isRecord(body) && body.action === "food") && size > MAX_BODY_BYTES) {
+      return jsonResponse({ error: "That request is too large. Shorten the conversation and try again." }, 413, origin);
+    }
   } catch {
     return jsonResponse({ error: "The request body must be valid JSON." }, 400, origin);
   }
@@ -170,6 +199,54 @@ Deno.serve(async request => {
   if (typeof body.model !== "string" || !MODEL_IDS.has(body.model)) {
     return jsonResponse({ error: "Choose a supported Claude model." }, 400, origin);
   }
+
+  // ---- Food photo: Nutrition tracker members (and coaches) only.
+  if (body.action === "food") {
+    const image = isRecord(body.image) ? body.image : null;
+    const mediaType = typeof image?.type === "string" ? image.type : "";
+    const data = typeof image?.data === "string" ? image.data : "";
+    if (!FOOD_IMAGE_TYPES.has(mediaType) || !data || !/^[A-Za-z0-9+/=]+$/.test(data)) {
+      return jsonResponse({ error: "That photo couldn't be read. Try another one." }, 400, origin);
+    }
+    const hint = typeof body.hint === "string" ? body.hint.slice(0, 300) : "";
+    try {
+      const { data: allowed, error: accessError } = await adminClient.rpc("nn_has_nutrition", { p_uid: userId });
+      if (accessError) return jsonResponse({ error: "Nutrition tracking isn't set up yet." }, 503, origin);
+      if (!allowed) return jsonResponse({ error: "Food photos are part of the Nutrition tracker add-on." }, 403, origin);
+      const { error: quotaError } = await adminClient.rpc("consume_food_photo_quota", { p_user_id: userId, p_daily_limit: FOOD_DAILY_LIMIT });
+      if (quotaError) {
+        if (quotaError.message.includes("food_daily_limit_reached")) return jsonResponse({ error: `You've used all ${FOOD_DAILY_LIMIT} food photos for today. You can still add food by hand.` }, 429, origin);
+        return jsonResponse({ error: "Could not check your photo limit. Try again later." }, 503, origin);
+      }
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": anthropicApiKey },
+        body: JSON.stringify({
+          model: body.model, max_tokens: 800,
+          messages: [{ role: "user", content: [
+            { type: "image", source: { type: "base64", media_type: mediaType, data } },
+            { type: "text", text: FOOD_PROMPT + (hint ? `\n\nThe person's note: ${hint}` : "") }
+          ] }]
+        }),
+        signal: AbortSignal.timeout(60000)
+      });
+      if (!r.ok) {
+        console.error("Food photo: Anthropic status", r.status);
+        return jsonResponse({ error: "Couldn't read that photo right now. Try again, or add it by hand." }, 502, origin);
+      }
+      const result: unknown = await r.json();
+      const text = (isRecord(result) && Array.isArray(result.content) ? result.content : [])
+        .filter((b): b is { type: string; text: string } => isRecord(b) && b.type === "text" && typeof b.text === "string")
+        .map((b) => b.text).join("\n");
+      const parsed = parseFoodReply(text);
+      if (!parsed) return jsonResponse({ error: "Couldn't read that photo. Try again, or add it by hand." }, 502, origin);
+      return jsonResponse(parsed, 200, origin);
+    } catch (error) {
+      console.error("Food photo failed:", error);
+      return jsonResponse({ error: "Couldn't read that photo right now. Try again, or add it by hand." }, 502, origin);
+    }
+  }
+
   const messages = validateMessages(body.messages);
   if (!messages) {
     return jsonResponse({ error: "Messages must alternate between you and Claude and fit within the request limits." }, 400, origin);
