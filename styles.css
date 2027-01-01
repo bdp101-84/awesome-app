@@ -867,3 +867,13 @@ body.has-open-panel .notice:not([hidden]) { position: fixed; left: 16px; right: 
 .food-recent { margin: 8px 0; text-align: left; }
 .food-recent h3 { font-size: 16px; margin: 8px 0; }
 .food-recent .chip { margin: 0 6px 6px 0; padding: 8px 12px; border-radius: 999px; border: 2px solid var(--line); background: #fff; font-weight: 800; cursor: pointer; }
+
+/* Coach: client food logs */
+.food-shared { text-align: center; margin: 8px 0 0; }
+.cf-log { text-align: left; }
+.cf-avg { font-weight: 900; margin: 0 0 10px; }
+.cf-day { border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; background: #fff; }
+.cf-day summary { font-weight: 900; cursor: pointer; }
+.cf-meal { display: block; margin-top: 8px; }
+.cf-items { margin: 4px 0 6px 18px; padding: 0; }
+.cf-items li { font-weight: 700; margin: 2px 0; }

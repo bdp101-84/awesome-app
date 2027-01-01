@@ -1786,7 +1786,7 @@
     ACCESS.authReady = true; ACCESS.view = null; BACKUP.ready = true;
     void syncBackup(); void checkAccess(); void pushChallengeJoin(); void syncPush(); setTimeout(() => void loadCoachHabits(), 2500);
     setTimeout(async () => { if (LN) await nativePermission(); promptNotifications(); }, 1500);
-    void checkTrainAccess(); void checkNutritionAccess(); void fetchNutritionPlan(); void fetchDM(true); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
+    void checkTrainAccess(); void checkNutritionAccess(); void fetchNutritionPlan(); void fetchFoodShare(); void fetchDM(true); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
     setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
     try { await loadLeaderboard(); } catch (e) { console.warn("Leaderboard not loaded:", e?.message || e); }
     queueSync(0);
@@ -2280,6 +2280,7 @@
     nav.append(prev, make("b", "", label), next); el.append(nav);
 
     const add = make("button", "btn gold block", "🍽️ Log food"); add.type = "button"; add.addEventListener("click", () => openFoodAdd(d)); el.append(add);
+    if (FOOD().shared) el.append(make("p", "sub food-shared", "👀 COACH can see your food log to help you hit your goals."));
     const stats = make("div", "food-stats");
     for (const [v, l] of [[n0(tot.cal), "calories"], [`${n0(tot.p)} g`, "protein"], [`${n0(tot.c)} g`, "carbs"], [`${n0(tot.f)} g`, "fat"]]) { const s = make("div", "stat"); s.append(make("b", "", v), make("span", "", l)); stats.append(s); }
     el.append(stats);
@@ -2478,7 +2479,7 @@
     const actions = [{ label: "Save goals", cls: "btn gold", run: () => {
       const c = Math.round(Number(cal.value) || 0), pr = Math.round(Number(p.value) || 0);
       if (!c) { showNotice("Type a daily calorie number, or tap Suggest numbers for me."); return; }
-      F.goal = { mode, cal: Math.max(800, Math.min(6000, c)), protein: Math.max(0, Math.min(400, pr)) }; save();
+      F.goal = { mode, cal: Math.max(800, Math.min(6000, c)), protein: Math.max(0, Math.min(400, pr)) }; save(); syncFoodLog(today());
       syncFoodHabits(false); refresh(); showNotice("Goals saved. They're on your Today tab now.");
     } }];
     if (F.goal) actions.push({ label: "Remove goals", cls: "btn ghost", run: () => { F.goal = null; const t = today(); state.log[t] = (state.log[t] || []).filter((x) => !FOOD_IDS.includes(x)); save(); refresh(); } });
@@ -2511,18 +2512,115 @@
   async function fetchNutritionPlan() {
     if (!supabaseClient || !currentUser) return;
     const { data, error } = await supabaseClient.rpc("my_nutrition_plan");
-    if (error) { console.warn("Meal plan check failed:", error.message); return; }
+    if (error) { console.warn("Meal plan check failed:", error.message); void fetchFoodShare(); return; }
     const F = FOOD(), before = JSON.stringify(F.meals || null);
     if (!data?.has) { F.meals = null; if (F.goal?.byCoach) F.goal = null; }
     else {
       F.meals = { has: true, checkedIn: Boolean(data.checked_in), ...(data.plan ? { plan: data.plan, name: data.plan_name, note: data.note || "", updated: data.updated_at } : {}) };
       if (data.plan) F.goal = { mode: data.mode, cal: data.cal, protein: data.protein, byCoach: true };
     }
+    void fetchFoodShare();
     save();
     if (JSON.stringify(F.meals || null) !== before) { syncFoodHabits(false); refresh(); }
   }
   // Send one day's totals (clients with Nutrition programming only), so the coach can see the week.
+  // ------------------------------------------------------------------ Coach sees chosen clients' food logs
+  // supabase-food-share.sql. Food normally stays on the phone; for clients COACH turns on, each day's foods are copied up.
+  function syncFoodLog(d) {
+    if (!FOOD().shared || !supabaseClient || !currentUser) return;
+    const items = foodDay(d).map((x) => ({ name: x.name, portion: x.portion || "", meal: x.meal || "", cal: x.cal, p: x.p, c: x.c, f: x.f }));
+    const g = FOOD().goal || {};
+    void supabaseClient.rpc("sync_food_log", { p_day: d, p_items: items, p_goal_cal: g.cal || null, p_goal_p: g.protein || null })
+      .then(({ error }) => { if (error) console.warn("Food log not shared:", error.message); });
+  }
+  async function fetchFoodShare() {
+    if (!supabaseClient || !currentUser) return;
+    const { data, error } = await supabaseClient.rpc("my_food_share");
+    if (error) return;
+    const was = Boolean(FOOD().shared);
+    FOOD().shared = data === true; save();
+    // Just turned on (or once a day): send the last 7 days so COACH sees recent history.
+    if (FOOD().shared && (!was || FOOD().sharedSent !== today())) {
+      FOOD().sharedSent = today(); save();
+      for (let i = 0; i < 7; i++) { const d = addDays(today(), -i); if (foodDay(d).length || i === 0) syncFoodLog(d); }
+    }
+    if (was !== FOOD().shared) renderFoodPanel();
+  }
+
+  // Train > Coach tools > Client food logs.
+  async function openCoachFood() {
+    const box = make("div", "cn-coach");
+    box.append(make("p", "sub", "Pick the clients whose food logs you want to see. They'll see a note that you can view their log. Turning someone off deletes the copy."));
+    const addRow = make("form", "add-row dm-add");
+    const who = make("select", "field"); who.setAttribute("aria-label", "Member"); who.append(new Option("Loading…", ""));
+    const on = make("button", "btn small gold", "Turn on"); on.type = "submit";
+    addRow.append(who, on);
+    const list = make("ul", "ch-coach-list"); list.append(make("li", "sub", "Loading…"));
+    box.append(make("h3", "", "See someone's food log"), addRow, make("h3", "", "Clients you can see"), list);
+    openModal({ title: "🍽️ Client food logs", body: box, actions: [{ label: "Done", cls: "btn ghost" }] });
+    const load = async () => {
+      const { data, error } = await supabaseClient.rpc("coach_food_people");
+      list.replaceChildren();
+      if (error) { list.append(make("li", "sub", "Not set up yet. Run supabase-food-share.sql in Supabase.")); who.replaceChildren(new Option("—", "")); return; }
+      const shared = data.filter((r) => r.shared), others = data.filter((r) => !r.shared);
+      who.replaceChildren(new Option(others.length ? "Pick a member" : "No other members", ""), ...others.map((r) => new Option(r.display_name, r.user_id)));
+      if (!shared.length) list.append(make("li", "sub", "Nobody yet. Pick a member above and tap Turn on."));
+      for (const r of shared) {
+        const li = make("li");
+        li.append(make("b", "", r.display_name));
+        const todayTxt = r.today_cal != null ? `Today: ${n0(r.today_cal)}${r.goal_cal ? ` / ${n0(r.goal_cal)}` : ""} cal · ${n0(r.today_p)}${r.goal_p ? ` / ${n0(r.goal_p)}` : ""} g protein`
+          : r.last_day ? `Nothing logged today. Last log: ${r.last_day}` : "No food logged yet (they need to open the app once)";
+        li.append(make("span", "sub", todayTxt));
+        const view = make("button", "btn small gold", "View log"); view.type = "button"; view.addEventListener("click", () => void openClientFoodLog(r));
+        const off = make("button", "link-btn", "Turn off"); off.type = "button"; off.style.marginLeft = "12px";
+        off.addEventListener("click", async () => { if (!confirm(`Stop seeing ${r.display_name}'s food log? The copy will be deleted.`)) return; await supabaseClient.rpc("coach_food_allow", { p_user: r.user_id, p_on: false }); void load(); });
+        li.append(view, off); list.append(li);
+      }
+    };
+    addRow.addEventListener("submit", async (e) => {
+      e.preventDefault(); if (!who.value) { showNotice("Pick a member first."); return; }
+      const name = who.selectedOptions[0].textContent;
+      const { error } = await supabaseClient.rpc("coach_food_allow", { p_user: who.value, p_on: true });
+      if (error) { showNotice(error.message); return; }
+      showNotice(`You can now see ${name}'s food log. Their last 7 days show up the next time they open the app.`); void load();
+    });
+    await load();
+  }
+  async function openClientFoodLog(r) {
+    const box = make("div", "cf-log");
+    box.append(make("p", "sub", "Loading…"));
+    openModal({ title: `🍽️ ${r.display_name}`, body: box, actions: [{ label: "Back", cls: "btn ghost", run: () => void openCoachFood() }] });
+    const { data, error } = await supabaseClient.rpc("coach_food_log", { p_user: r.user_id });
+    box.replaceChildren();
+    if (error) { box.append(make("p", "sub", error.message)); return; }
+    if (!data.length) { box.append(make("p", "sub", "No food logged yet. Their log shows up after they open the app and log food.")); return; }
+    const days = data.filter((x) => x.items.length).length;
+    const avg = (k) => Math.round(data.filter((x) => x.items.length).reduce((a, x) => a + x[k], 0) / (days || 1));
+    box.append(make("p", "cf-avg", `${plural(days, "day")} logged · average ${n0(avg("cal"))} cal · ${n0(avg("p"))} g protein`));
+    const fmt = (d) => new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(new Date(`${d}T12:00`));
+    for (const x of data) {
+      const day = make("details", "cf-day"); if (x === data[0]) day.open = true;
+      const hit = x.goal_cal ? (x.cal >= x.goal_cal * 0.9 && x.cal <= x.goal_cal * 1.1 ? "✅" : x.cal > x.goal_cal * 1.1 ? "🔺" : "🔻") : "";
+      day.append(make("summary", "", `${fmt(x.day)} · ${n0(x.cal)}${x.goal_cal ? ` / ${n0(x.goal_cal)}` : ""} cal ${hit} · ${n0(x.p)}${x.goal_p ? ` / ${n0(x.goal_p)}` : ""} g protein`));
+      if (!x.items.length) day.append(make("p", "sub", "Nothing logged."));
+      for (const meal of ["Breakfast", "Lunch", "Dinner", "Snack", ""]) {
+        const its = x.items.filter((i) => (i.meal || "") === meal || (meal === "" && !["Breakfast", "Lunch", "Dinner", "Snack"].includes(i.meal)));
+        if (!its.length) continue;
+        day.append(make("b", "cf-meal", meal || "Other"));
+        const ul = make("ul", "cf-items");
+        for (const i of its) ul.append(make("li", "", `${i.name}${i.portion ? ` (${i.portion})` : ""} · ${n0(i.cal)} cal · P ${i.p} · C ${i.c} · F ${i.f}`));
+        day.append(ul);
+      }
+      day.append(make("small", "sub", `Carbs ${n0(x.c)} g · Fat ${n0(x.f)} g`));
+      box.append(day);
+    }
+    const msg = make("button", "btn block", "💬 Message about this"); msg.type = "button";
+    msg.addEventListener("click", () => void openDMThread({ user_id: r.user_id, display_name: r.display_name }));
+    box.append(msg);
+  }
+
   function syncNutritionDay(d) {
+    syncFoodLog(d);
     if (!FOOD().meals?.has || !supabaseClient || !currentUser) return;
     const t = foodTotals(d), items = foodDay(d);
     void supabaseClient.rpc("sync_nutrition_day", { p_day: d, p_cal: Math.round(t.cal), p_p: Math.round(t.p), p_c: Math.round(t.c), p_f: Math.round(t.f), p_planned: items.filter((x) => x.planned).length, p_logged: items.length })
@@ -4279,6 +4377,7 @@
   $("coach-habits").addEventListener("click", () => void openCoachHabits());
   $("coach-nutrition").addEventListener("click", () => void openCoachNutrition());
   $("coach-dms").addEventListener("click", () => void openCoachDMs());
+  $("coach-food").addEventListener("click", () => void openCoachFood());
   $("ch-join").addEventListener("click", () => void joinChallenge());
   $("ch-share").addEventListener("click", (e) => void shareCard(e.currentTarget.dataset.kind || "day"));
   $("board-mode")?.addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o || o.dataset.mode === boardMode) return; boardMode = o.dataset.mode; if (supabaseClient && currentUser) loadLeaderboard().catch((er) => console.warn("Leaderboard not loaded:", er?.message || er)); });
