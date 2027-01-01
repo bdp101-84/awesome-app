@@ -60,6 +60,11 @@ revoke all on function public.consume_food_photo_quota(uuid, integer) from publi
 grant execute on function public.consume_food_photo_quota(uuid, integer) to service_role;
 
 -- "Tell me when it's ready" from the phone apps can include the Nutrition tracker.
-alter table public.nn_interest drop constraint if exists nn_interest_addon_check;
-alter table public.nn_interest add constraint nn_interest_addon_check
-  check (addon in ('coach-weekly', 'consult-monthly', 'programs', 'meals', 'bundle', 'nutrition')) not valid;
+-- Skipped if that table was never set up.
+do $$ begin
+  if to_regclass('public.nn_interest') is not null then
+    alter table public.nn_interest drop constraint if exists nn_interest_addon_check;
+    alter table public.nn_interest add constraint nn_interest_addon_check
+      check (addon in ('coach-weekly', 'consult-monthly', 'programs', 'meals', 'bundle', 'nutrition')) not valid;
+  end if;
+end $$;
