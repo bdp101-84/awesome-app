@@ -2203,7 +2203,7 @@
   async function checkNutritionAccess() {
     if (!supabaseClient || !currentUser) return;
     const { data, error } = await supabaseClient.rpc("my_nutrition_access");
-    if (error) { console.warn("Nutrition access check failed:", error.message); return; }
+    if (error) { console.warn("Nutrition access check failed:", error.message); return error.message || "error"; }
     const was = hasNutrition();
     FOOD().access = { ok: data === true, checked: new Date().toISOString() }; save();
     if (was !== hasNutrition()) refresh(); else { renderFoodCard(); renderFoodPanel(); }
@@ -2334,7 +2334,15 @@
     });
     el.append(buy);
     const re = make("button", "btn ghost block", "I already have access"); re.type = "button"; re.style.marginTop = "10px";
-    re.addEventListener("click", async () => { await checkNutritionAccess(); if (!hasNutrition()) showNotice("No access on this account yet. If you just paid, give it a minute and try again."); });
+    re.addEventListener("click", async () => {
+      re.disabled = true; re.textContent = "Checking…";
+      const err = await checkNutritionAccess();
+      if (hasNutrition()) { showNotice("Unlocked! 🍽️"); return; }
+      re.disabled = false; re.textContent = "I already have access";
+      openModal({ title: err ? "Couldn't check right now" : "Not on this account yet", body: err
+        ? ["We couldn't reach the server to check. Close the app, open it again, and try once more.", `Details: ${err}`]
+        : [`You're signed in as ${currentUser?.email || "this account"}. It doesn't have the Nutrition tracker yet.`, "If you just paid, wait a minute and try again. If you paid with a different account, sign out and sign in with that one."] });
+    });
     el.append(re);
   }
   async function applyFoodPromo(code) {
