@@ -483,7 +483,7 @@
       b.addEventListener("click", () => questTap(req.id, b));
       li.append(b); list.append(li);
     }
-    renderFoodCard();
+    renderFoodCard(); renderStepsCard();
     const setup = $("goal-setup");
     if (setup) setup.hidden = Boolean(state.goalsChosen);
     const due = dueCheckin(), rb = $("checkin-due");
@@ -679,7 +679,7 @@
 
   function renderSeason() {
     const now = new Date(), end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-    if ($("month-label")) $("month-label").textContent = `👑 ${MONTH_NAMES[now.getMonth()]} leaderboard`;
+    if ($("month-label")) $("month-label").textContent = `${MONTH_NAMES[now.getMonth()]} leaderboard`;
     const ms = end - now, days = Math.floor(ms / 864e5), hrs = Math.floor((ms % 864e5) / 36e5), mins = Math.floor((ms % 36e5) / 6e4);
     const c = $("season-count"); if (!c) return; c.replaceChildren();
     [[days, "days"], [hrs, "hours"], [mins, "mins"]].forEach(([n, l]) => { const d = make("div"); d.append(make("b", "", n), make("span", "", l)); c.append(d); });
@@ -697,7 +697,10 @@
     return { id, start: `${id}-01`, month, name: CHALLENGE_NAMES[id.slice(5, 7)] || `${month} 30-Day Challenge` };
   }
   // What can be joined today: next month's challenge in the last few days before it, else this month's.
+  // Monthly challenges are switched off: the monthly leaderboard on the Ranks tab replaces them.
+  const CHALLENGES_ON = false;
   function openChallenge() {
+    if (!CHALLENGES_ON) return null;
     const t = today(), next = `${addDays(`${t.slice(0, 7)}-01`, 32).slice(0, 7)}-01`;
     const toNext = Math.round((parseKey(next) - parseKey(t)) / 864e5);
     if (toNext <= CHALLENGE_TEASE && next.slice(0, 7) >= CHALLENGE_FIRST) return challengeInfo(next.slice(0, 7));
@@ -714,6 +717,7 @@
 
   function renderChallenge() {
     const card = $("challenge-card"); if (!card) return;
+    if (!CHALLENGES_ON) { card.hidden = true; return; }
     const c = state.challenge || null, offer = openChallenge(), t = today();
     const dots = $("ch-dots"), join = $("ch-join"), share = $("ch-share");
     dots.replaceChildren(); dots.hidden = true; join.hidden = true; share.hidden = true;
@@ -1733,8 +1737,8 @@
   }
 
   const AV_COLORS = ["#ff7a1a", "#2f80ed", "#3fc35b", "#a46bff", "#ff4b4b", "#1fa8a0"];
-  let boardMode = "month";
-  const boardChallenge = () => state.challenge?.id || openChallenge()?.id || null;
+  let boardMode = "month", boardKind = "streak", stepsMode = "today";
+  const boardChallenge = () => (CHALLENGES_ON ? state.challenge?.id || openChallenge()?.id || null : null);
   async function loadLeaderboard() {
     const modes = $("board-mode"), cid = boardChallenge();
     if (modes) {
@@ -1748,11 +1752,25 @@
       if (r.error) { drawLeaderboard([], "days"); $("leaderboard-list").firstElementChild.textContent = "The challenge leaderboard isn't switched on yet."; return; }
       return drawLeaderboard((r.data || []).map((x) => ({ ...x, score: x.kept, streak_days: null })), "days", "No one has joined the challenge yet. Be the first!");
     }
+    // Step leaders (supabase-steps.sql), side by side with the streak/points board.
+    const stepsRes = await supabaseClient.rpc("get_steps_board", { p_day: today() });
+    const stepRows = stepsRes.error ? null : stepsRes.data || [];
+    document.querySelectorAll("#board-kind .opt").forEach((o) => o.classList.toggle("on", o.dataset.kind === boardKind));
+    document.querySelectorAll("#steps-mode .opt").forEach((o) => o.classList.toggle("on", o.dataset.smode === stepsMode));
+    if (modes) modes.hidden = boardKind === "steps";
+    $("steps-mode").hidden = boardKind !== "steps";
+    if (boardKind === "steps") {
+      if (!stepRows) { $("board-note").textContent = ""; drawLeaderboard([], "steps", "The step leaderboard isn't switched on yet."); return; }
+      const key = stepsMode === "month" ? "month_steps" : "today_steps";
+      $("board-note").textContent = stepsMode === "month" ? "Every member, ranked by total steps this month." : "Every member, ranked by steps today. Add yours on the Today tab.";
+      return drawLeaderboard([...stepRows].sort((a, b) => b[key] - a[key] || a.display_name.localeCompare(b.display_name))
+        .map((r) => ({ ...r, score: r[key], sub: stepsMode === "month" ? `today ${r.today_steps.toLocaleString()}` : "" })), "steps", "No steps yet. Add yours on the Today tab!");
+    }
     // Ongoing board: every member, all-time points and longest streak (supabase-ranks-alltime.sql).
     const all = await supabaseClient.rpc("get_alltime_board");
     if (!all.error) {
       const rows = [...(all.data || [])].sort((a, b) => (b.month_points || 0) - (a.month_points || 0) || b.points - a.points || a.display_name.localeCompare(b.display_name));
-      renderLeaders(rows);
+      renderLeaders(rows, stepRows);
       if (boardMode === "streak") {
         $("board-note").textContent = "Every member, ranked by their longest streak ever.";
         return drawLeaderboard([...rows].sort((a, b) => b.best - a.best || b.points - a.points).map((r) => ({ ...r, score: r.best, sub: `${r.points.toLocaleString()} pts` })), "days");
@@ -1776,7 +1794,7 @@
     drawLeaderboard(rows, pointsColumn ? "pts" : "days");
   }
   // The banner at the top of Ranks: who leads in points and in longest streak.
-  function renderLeaders(rows) {
+  function renderLeaders(rows, stepRows) {
     const box = $("leader-cards"); if (!box) return;
     box.replaceChildren();
     const card = (icon, label, name, val) => { const c = make("div", "leader-card"); c.append(make("span", "lc-icon", icon), make("small", "", label), make("b", "", name), make("span", "", val)); return c; };
@@ -1785,7 +1803,7 @@
     if (!lead || !lead.month_points) { $("leader-title").textContent = "The throne is empty"; box.append(make("p", "", "No points yet this month. Keep your non-negotiables today to take the lead!")); }
     else {
       $("leader-title").textContent = `👑 ${lead.display_name} is leading`;
-      box.append(card("📅", "This month", lead.display_name, `${lead.month_points.toLocaleString()} pts`));
+      box.append(card("👑", "Leading this month", lead.display_name, `${lead.month_points.toLocaleString()} pts`));
       const me = currentUser && rows.findIndex((r) => r.user_id === currentUser.id);
       if (me > 0) box.append(card("⚔️", "You", `#${me + 1}`, `${(rows[me].month_points || 0).toLocaleString()} pts · ${(lead.month_points - (rows[me].month_points || 0)).toLocaleString()} behind`));
     }
@@ -1798,6 +1816,8 @@
     if (byStreak && byStreak.best) rec.append(card("🔥", "Longest streak ever", byStreak.display_name, plural(byStreak.best, "day")));
     const onNow = [...rows].sort((a, b) => b.streak_days - a.streak_days)[0];
     if (onNow && onNow.streak_days) rec.append(card("⚡", "Longest streak going now", onNow.display_name, plural(onNow.streak_days, "day")));
+    const bestSteps = (stepRows || []).filter((r) => r.best_steps).sort((a, b) => b.best_steps - a.best_steps)[0];
+    if (bestSteps) { rec.append(card("👟", "Most steps in a day", bestSteps.display_name, `${bestSteps.best_steps.toLocaleString()} steps`)); $("records-panel").hidden = false; }
   }
   function drawLeaderboard(rows, unit, empty = "No one has joined yet. Be the first!") {
     const list = $("leaderboard-list"); list.replaceChildren();
@@ -2582,6 +2602,63 @@
     if (JSON.stringify(F.meals || null) !== before) { syncFoodHabits(false); refresh(); }
   }
   // Send one day's totals (clients with Nutrition programming only), so the coach can see the week.
+  // ------------------------------------------------------------------ Steps (Today card + step leaderboard)
+  // Entered by hand for now (copy the total from the phone's Health app or a watch). Apple Health / Health Connect
+  // will fill it in automatically after the app rebuild. Hitting the daily goal is a bonus habit: +10 pts, no streak effect.
+  const STEPS_ID = "steps-goal", STEPS_MAX = 100000;
+  const STEPS = () => (state.steps ||= { goal: 8000, days: {} });
+  const stepsOn = (d) => STEPS().days[d] || 0;
+  function syncStepsHabit(celebrate) {
+    const t = today(), list = (state.log[t] ||= []), hit = stepsOn(t) >= STEPS().goal, has = list.includes(STEPS_ID);
+    if (hit && !has) { list.push(STEPS_ID); save(); if (celebrate) { sfx.check(); showNotice(`👟 Step goal hit! +${PTS_HABIT} pts`); } }
+    if (!hit && has) { state.log[t] = list.filter((x) => x !== STEPS_ID); save(); }
+  }
+  function sendSteps(d) {
+    if (!supabaseClient || !currentUser) return;
+    void supabaseClient.rpc("sync_steps", { p_day: d, p_steps: stepsOn(d) })
+      .then(({ error }) => { if (error) console.warn("Steps not sent:", error.message); });
+  }
+  function setSteps(d, n) {
+    n = Math.max(0, Math.min(STEPS_MAX, Math.round(Number(n) || 0)));
+    STEPS().days[d] = n;
+    const cutoff = addDays(today(), -120);
+    for (const k of Object.keys(STEPS().days)) if (k < cutoff) delete STEPS().days[k];
+    save(); if (d === today()) syncStepsHabit(true); sendSteps(d); refresh();
+  }
+  function renderStepsCard() {
+    const el = $("steps-card"); if (!el) return;
+    if (STEPS().hideCard) { el.hidden = true; return; }
+    el.hidden = false; el.replaceChildren();
+    const t = today(), n = stepsOn(t), goal = STEPS().goal, pct = Math.min(100, Math.round((n / goal) * 100));
+    const head = make("div", "food-head");
+    head.append(make("b", "", "👟 Steps today"), make("span", `steps-num${n >= goal ? " done" : ""}`, `${n0(n)} / ${n0(goal)}${n >= goal ? " ✓" : ""}`));
+    const bar = make("div", "steps-bar"); const fill = make("span"); fill.style.width = `${pct}%`; bar.append(fill);
+    const form = make("form", "steps-form");
+    const input = make("input", "field"); input.type = "number"; input.inputMode = "numeric"; input.min = "0"; input.max = String(STEPS_MAX);
+    input.placeholder = n ? "Update today's total" : "Today's total steps"; input.setAttribute("aria-label", "Today's total steps");
+    const save1 = make("button", "btn small gold", n ? "Update" : "Save"); save1.type = "submit";
+    form.append(input, save1);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const v = Number(input.value); if (!input.value || !(v >= 0)) { showNotice("Type today's total steps."); return; }
+      if (v > STEPS_MAX) { showNotice(`That's more than ${n0(STEPS_MAX)}. Check the number.`); return; }
+      setSteps(t, v); if (v < goal) showNotice(`Saved: ${n0(v)} steps. ${n0(goal - v)} to go!`);
+    });
+    const wk = Array.from({ length: 7 }, (_, i) => stepsOn(addDays(t, -i))), logged = wk.filter(Boolean).length;
+    const foot = make("p", "food-more");
+    foot.append(document.createTextNode(`${logged ? `7-day average: ${n0(wk.reduce((a, b) => a + b, 0) / logged)} · ` : "Copy the total from your phone's Health app or watch. "}`));
+    const g = make("button", "link-btn", "Change goal"); g.type = "button";
+    g.addEventListener("click", () => {
+      const v = Number(prompt("Daily step goal:", String(goal)));
+      if (!(v >= 1000 && v <= 50000)) { if (v) showNotice("Pick a goal between 1,000 and 50,000."); return; }
+      STEPS().goal = Math.round(v); save(); syncStepsHabit(true); refresh();
+    });
+    const hide = make("button", "link-btn", "Hide"); hide.type = "button"; hide.style.marginLeft = "10px";
+    hide.addEventListener("click", () => { STEPS().hideCard = true; save(); refresh(); showNotice("Steps hidden. Turn them back on in ⚙️ Settings."); });
+    foot.append(g, hide);
+    el.append(head, bar, form, foot);
+  }
+
   // ------------------------------------------------------------------ Coach sees chosen clients' food logs
   // supabase-food-share.sql. Food normally stays on the phone; for clients COACH turns on, each day's foods are copied up.
   function syncFoodLog(d) {
@@ -3159,7 +3236,7 @@
   $("auto-freeze").addEventListener("change", (e) => { state.settings.autoFreeze = e.target.checked; save(); });
 
   $("open-settings").addEventListener("click", () => {
-    $("reminders-on").checked = state.settings.reminders; $("reminder-time").value = state.settings.reminderTime; $("sound-on").checked = state.settings.sound; $("compact-on").checked = !!state.settings.compact;
+    $("reminders-on").checked = state.settings.reminders; $("reminder-time").value = state.settings.reminderTime; $("sound-on").checked = state.settings.sound; $("steps-on").checked = !STEPS().hideCard; $("compact-on").checked = !!state.settings.compact;
     renderNotifyStatus(); renderWeekSettings(); renderAccountBox(); $("settings").hidden = false;
     if (LN) void nativePermission().then(renderNotifyStatus); $("close-settings").focus();
   });
@@ -3198,8 +3275,9 @@
   // Compact view: smaller Viking, tighter cards, two habits per row, so more fits on a phone screen.
   // The challenge card sits under the 8 non-negotiables so the list starts on the first screen.
   // Cards that come and go (check-in, note to self, Apple Health, the challenge) sit under the list too.
-  if ($("nn-list")) { let after = $("nn-list"); for (const id of ["food-card", "checkin-due", "note-reminder", "health-card", "challenge-card"]) { const el = $(id); if (el) { after.after(el); after = el; } } }
+  if ($("nn-list")) { let after = $("nn-list"); for (const id of ["food-card", "steps-card", "checkin-due", "note-reminder", "health-card", "challenge-card"]) { const el = $(id); if (el) { after.after(el); after = el; } } }
   const applyCompact = () => document.body.classList.toggle("compact", !!state.settings.compact);
+  $("steps-on").addEventListener("change", (e) => { STEPS().hideCard = !e.target.checked; save(); refresh(); });
   $("compact-on").addEventListener("change", (e) => { state.settings.compact = e.target.checked; save(); applyCompact(); });
   applyCompact();
   $("enable-notifications").addEventListener("click", () => void enableNotifications());
@@ -4439,6 +4517,8 @@
   $("coach-food").addEventListener("click", () => void openCoachFood());
   $("ch-join").addEventListener("click", () => void joinChallenge());
   $("ch-share").addEventListener("click", (e) => void shareCard(e.currentTarget.dataset.kind || "day"));
+  $("board-kind")?.addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o || o.dataset.kind === boardKind) return; boardKind = o.dataset.kind; if (supabaseClient && currentUser) loadLeaderboard().catch((er) => console.warn(er)); });
+  $("steps-mode")?.addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o || o.dataset.smode === stepsMode) return; stepsMode = o.dataset.smode; if (supabaseClient && currentUser) loadLeaderboard().catch((er) => console.warn(er)); });
   $("board-mode")?.addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o || o.dataset.mode === boardMode) return; boardMode = o.dataset.mode; if (supabaseClient && currentUser) loadLeaderboard().catch((er) => console.warn("Leaderboard not loaded:", er?.message || er)); });
   if (HK) {
     $("health-card-btn").addEventListener("click", () => void connectHealth());

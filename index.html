@@ -149,6 +149,7 @@
             </div>
             <ul id="nn-list" class="quests"></ul>
             <div id="food-card" class="food-card" hidden></div>
+            <div id="steps-card" class="food-card steps-card" hidden></div>
           </section>
 
           <div>
@@ -482,6 +483,14 @@
       <div class="grid-2">
         <section class="panel" aria-labelledby="leaderboard-heading">
           <h2 id="leaderboard-heading">Leaderboard</h2>
+          <div class="seg board-kind" id="board-kind">
+            <button type="button" class="opt on" data-kind="streak">🔥 Streak leaders</button>
+            <button type="button" class="opt" data-kind="steps">👟 Step leaders</button>
+          </div>
+          <div class="seg board-mode" id="steps-mode" hidden>
+            <button type="button" class="opt on" data-smode="today">Today</button>
+            <button type="button" class="opt" data-smode="month">This month</button>
+          </div>
           <div class="seg board-mode" id="board-mode">
             <button type="button" class="opt on" data-mode="month">📅 This month</button>
             <button type="button" class="opt" data-mode="points">🏆 All-time</button>
@@ -683,6 +692,10 @@
         <div><b>Apple Health</b><br><small class="sub" id="health-status">Connect Garmin, MyFitnessPal, Apple Watch and more.</small></div>
         <button class="btn small" type="button" id="health-connect">Connect</button>
       </div>
+      <label class="switch">
+        <span>Steps on Today<br><small class="sub">Track your daily steps and climb the step leaderboard.</small></span>
+        <input type="checkbox" id="steps-on">
+      </label>
       <label class="switch">
         <span>Compact view<br><small class="sub">Fits more on your phone screen, with less scrolling.</small></span>
         <input type="checkbox" id="compact-on">

@@ -886,3 +886,16 @@ body.has-open-panel .notice:not([hidden]) { position: fixed; left: 16px; right: 
 .leader-card .lc-icon { font-size: 22px; }
 
 .records .leader-card { background: #fff7e6; border-color: #ffd77a; color: var(--ink); }
+
+/* Steps card + board tabs */
+.steps-card { background: #eef7ff; border-color: #a9d1ff; }
+.steps-num { font-weight: 900; color: var(--ink-2); }
+.steps-num.done { color: #1f9d55; }
+.steps-bar { height: 12px; border-radius: 999px; background: #d6e8fb; overflow: hidden; margin: 4px 0 10px; }
+.steps-bar span { display: block; height: 100%; background: linear-gradient(90deg, #2f80ed, #3fc35b); border-radius: 999px; transition: width .4s; }
+.steps-form { display: flex; gap: 8px; }
+.steps-form .field { flex: 1; min-width: 0; }
+.board-kind { margin-bottom: 8px; }
+.board-kind .opt { flex: 1; }
+.prize .leader-cards { max-width: calc(100% - 110px); }
+.prize .leader-card { background: rgba(20, 16, 60, .55); }

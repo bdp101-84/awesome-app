@@ -15,6 +15,7 @@ Supabase's built-in email sender only sends a few emails per hour. Plan:
 - [ ] Rebuild the iPhone and Android apps with everything since the last build, then create store listings and submit
 
 ## Build with the iPhone / Android rebuild
+- Steps from Apple Health / Health Connect: fill the Today steps card automatically (read today's step count on open and every hour), keep manual entry as a backup. Send to sync_steps like manual entries.
 - [ ] **MyFitnessPal food sync (through Apple Health / Health Connect)**
   - Settings question: "Where do you log your food?" → This app (photos) or MyFitnessPal
   - MyFitnessPal: read daily calories, protein, carbs and fat from Apple Health / Health Connect;
