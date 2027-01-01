@@ -54,7 +54,7 @@
     { id: "coach-weekly", name: "Weekly coach check-ins", price: 5, desc: "Every week a coach reviews your progress, cheers your wins and keeps you accountable.", icon: "pen" },
     { id: "consult-monthly", name: "Monthly 1-on-1 consult", price: 100, desc: "A full 45-minute video call each month to dig into goals, nutrition, mindset and what's stuck. Deeper than the quick 15-minute check-in in Workout programs. Pick a time that works for you.", icon: "heart", booking: true },
     { id: "programs", name: "Workout programs", price: 100, desc: "Workout programs from your coach, personalized to your goals and the equipment you have access to, automated weekly accountability check-ins and a monthly 15-minute check-in with your coach. Logging lifts and cardio, PR alerts and progress charts come with every membership.", icon: "run" },
-    { id: "meals", name: "Nutrition programming", price: 100, desc: "Meal plans from your coach built around your goals, grocery lists, and nutrition check-ins to adjust as you go. Food tracking itself is included with your membership.", icon: "meal" },
+    { id: "meals", name: "Nutrition programming", price: 100, desc: "Meal plans from your coach built around your goals, grocery lists, and weekly nutrition check-ins to adjust as you go. Food tracking itself is included with your membership.", icon: "meal" },
     { id: "bundle", name: "The full Viking bundle", price: 200, desc: "All four: weekly check-ins, a monthly 1-on-1, workout programs and meal plans.", icon: "chest", bundle: true }
   ];
   const MEMBERSHIP = { id: "member", name: "Non Negotiables membership", price: 9.99, desc: "Support the app and keep every feature: streaks, badges, the leaderboard, check-ins and your Viking coach.", icon: "sun" };
@@ -1408,7 +1408,7 @@
       if (i === 1 || i === 4) await syncFromStripe();
       await fetchEntitlements(); if (!owns(paid)) await new Promise((r) => setTimeout(r, 2500));
     }
-    await checkTrainAccess(); await checkNutritionAccess(); await checkAccess();
+    await checkTrainAccess(); await checkNutritionAccess(); await fetchNutritionPlan(); await checkAccess();
     if (!owns(paid)) showNotice("Still unlocking. Wait a minute, then tap Check again. Your card is safe with Stripe.");
   }
 
@@ -1785,7 +1785,7 @@
     ACCESS.authReady = true; ACCESS.view = null; BACKUP.ready = true;
     void syncBackup(); void checkAccess(); void pushChallengeJoin(); void syncPush(); setTimeout(() => void loadCoachHabits(), 2500);
     setTimeout(async () => { if (LN) await nativePermission(); promptNotifications(); }, 1500);
-    void checkTrainAccess(); void checkNutritionAccess(); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
+    void checkTrainAccess(); void checkNutritionAccess(); void fetchNutritionPlan(); void sendTrainWeeks(); void fetchEntitlements().then(afterCheckout);
     setStatus(hasJoined ? "You're on the leaderboard. Check-ins update it automatically." : "Join the leaderboard to compete for the grand prize.");
     try { await loadLeaderboard(); } catch (e) { console.warn("Leaderboard not loaded:", e?.message || e); }
     queueSync(0);
@@ -2087,6 +2087,7 @@
     if (VIEWS.includes(h)) window.scrollTo({ top: 0 });
     if (view === "train") void checkTrainAccess();
     if (view === "body") void checkNutritionAccess();
+    if ((view === "body" || view === "today") && Date.now() - (fetchNutritionPlan.at || 0) > 60000) { fetchNutritionPlan.at = Date.now(); void fetchNutritionPlan(); }
     else if (h) document.getElementById(h)?.scrollIntoView({ behavior: "smooth" });
   }
   window.addEventListener("hashchange", route);
@@ -2235,6 +2236,7 @@
     head.append(make("b", "", "🍽️ Food today"));
     const add = make("button", "btn small gold", "📷 Log food"); add.type = "button"; add.addEventListener("click", () => openFoodAdd(t));
     head.append(add); el.append(head);
+    checkinPrompt(el); planMealsToday(el);
     if (!G) {
       el.append(make("p", "sub", "New: snap a photo of a meal to count calories and protein. Set a goal and it checks itself off here, like your habits."));
       const b = make("button", "btn small", "Set my goals"); b.type = "button"; b.addEventListener("click", openFoodGoals);
@@ -2260,6 +2262,11 @@
     head.append(make("h2", "", "🍽️ Food"));
     const btns = make("div", "head-btns");
     const goals = make("button", "btn small ghost", FOOD().goal ? "🎯 Goals" : "🎯 Set goals"); goals.type = "button"; goals.addEventListener("click", openFoodGoals);
+    if (PLAN()) {
+      const mp = make("button", "btn small ghost", "📅 Meal plan"); mp.type = "button"; mp.addEventListener("click", openMealPlan);
+      const gl = make("button", "btn small ghost", "🛒 Groceries"); gl.type = "button"; gl.addEventListener("click", openGroceryList);
+      btns.append(mp, gl);
+    }
     btns.append(goals); head.append(btns); el.append(head);
 
     const nav = make("div", "food-daynav");
@@ -2288,7 +2295,7 @@
         const name = make("div", "row-name"); name.append(make("span", "", x.name));
         name.append(make("small", "", [x.portion, `${n0(x.cal)} cal · P ${n0(x.p)} · C ${n0(x.c)} · F ${n0(x.f)}`].filter(Boolean).join(" · ")));
         const rm = make("button", "link-btn", "Delete"); rm.type = "button"; rm.setAttribute("aria-label", `Delete ${x.name}`);
-        rm.addEventListener("click", () => { FOOD().days[d] = foodDay(d).filter((y) => y.id !== x.id); if (d === t) syncFoodHabits(false); save(); refresh(); });
+        rm.addEventListener("click", () => { FOOD().days[d] = foodDay(d).filter((y) => y.id !== x.id); if (d === t) syncFoodHabits(false); save(); syncNutritionDay(d); refresh(); });
         row.append(name, rm); g.append(row);
       }
       el.append(g);
@@ -2395,7 +2402,7 @@
         for (const r of keep) arr.push({ id: `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`, name: r.name.value.trim() || "Food", portion: r.portion, cal: v(r.cal), p: v(r.p), c: v(r.c), f: v(r.f), meal, at: new Date().toISOString() });
         const cutoff = addDays(today(), -FOOD_KEEP_DAYS);
         for (const k of Object.keys(FOOD().days)) if (k < cutoff) delete FOOD().days[k];
-        save(); closeModal();
+        save(); closeModal(); syncNutritionDay(day);
         if (day === today()) syncFoodHabits(true);
         foodViewDay = day; refresh();
         const added = keep.reduce((n, r) => n + v(r.cal), 0);
@@ -2412,6 +2419,12 @@
   }
 
   function openFoodGoals() {
+    const CG = FOOD().goal;
+    if (CG?.byCoach) {
+      openModal({ title: "🎯 Your nutrition goals", body: [`COACH set your daily goals: ${n0(CG.cal)} calories and ${n0(CG.protein)} g protein.`, "Want them changed? Say so in your weekly check-in."],
+        actions: [{ label: "📅 My meal plan", cls: "btn", run: openMealPlan }, { label: "Close", cls: "btn ghost" }] });
+      return;
+    }
     const F = FOOD(), cur = F.goal || {};
     let mode = cur.mode || (state.body?.goal === "gain" ? "gain" : state.body?.goal === "maintain" ? "maintain" : "lose");
     const wrap = make("div", "food-goalform");
@@ -2447,6 +2460,273 @@
     if (F.goal) actions.push({ label: "Remove goals", cls: "btn ghost", run: () => { F.goal = null; const t = today(); state.log[t] = (state.log[t] || []).filter((x) => !FOOD_IDS.includes(x)); save(); refresh(); } });
     actions.push({ label: "Cancel", cls: "btn ghost" });
     openModal({ title: "🎯 Nutrition goals", body: [wrap], actions });
+  }
+
+  // ------------------------------------------------------------------ Nutrition programming ($100 add-on)
+  // The coach sends a weekly meal plan with calorie and protein targets. The client sees today's meals on Today,
+  // taps "Ate it" to log a planned meal, gets a grocery list, and answers a weekly check-in. Daily totals go to the
+  // server so the coach sees how the week went. Templates: js/meals.js, plus the coach's own (nn_meal_templates).
+  const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const dowIdx = (d) => (new Date(`${d}T12:00`).getDay() + 6) % 7;
+  const MF = () => window.MEAL_FOODS || {};
+  const PLAN = () => FOOD().meals?.plan?.days ? FOOD().meals : null;
+  function fracText(n) {
+    const w = Math.floor(n + 1e-9), r = Math.round((n - w) * 4) / 4;
+    const fr = { 0: "", 0.25: "¼", 0.5: "½", 0.75: "¾", 1: "" }[r];
+    return `${r === 1 ? w + 1 : w || ""}${fr ?? String(+(n - w).toFixed(2)).replace(/^0/, "")}` || "0";
+  }
+  function itemText([k, q]) {
+    const f = MF()[k]; if (!f) return "";
+    const a = f.a * q, many = a > 1 + 1e-9;
+    const unit = f.u && many && ["cup", "slice", "scoop", "can"].includes(f.u) ? `${f.u}s` : f.u;
+    return f.u ? `${fracText(a)} ${unit} ${f.n}` : `${fracText(a)} ${many && f.pl ? f.pl : f.n}`;
+  }
+  const mealWhat = (m) => m.text || (m.items || []).map(itemText).filter(Boolean).join(", ");
+  const templateWeek = (t) => ({ days: [0, 1, 2, 0, 1, 2, 0].map((i) => JSON.parse(JSON.stringify(t.days[i % t.days.length]))) });
+
+  async function fetchNutritionPlan() {
+    if (!supabaseClient || !currentUser) return;
+    const { data, error } = await supabaseClient.rpc("my_nutrition_plan");
+    if (error) { console.warn("Meal plan check failed:", error.message); return; }
+    const F = FOOD(), before = JSON.stringify(F.meals || null);
+    if (!data?.has) { F.meals = null; if (F.goal?.byCoach) F.goal = null; }
+    else {
+      F.meals = { has: true, checkedIn: Boolean(data.checked_in), ...(data.plan ? { plan: data.plan, name: data.plan_name, note: data.note || "", updated: data.updated_at } : {}) };
+      if (data.plan) F.goal = { mode: data.mode, cal: data.cal, protein: data.protein, byCoach: true };
+    }
+    save();
+    if (JSON.stringify(F.meals || null) !== before) { syncFoodHabits(false); refresh(); }
+  }
+  // Send one day's totals (clients with Nutrition programming only), so the coach can see the week.
+  function syncNutritionDay(d) {
+    if (!FOOD().meals?.has || !supabaseClient || !currentUser) return;
+    const t = foodTotals(d), items = foodDay(d);
+    void supabaseClient.rpc("sync_nutrition_day", { p_day: d, p_cal: Math.round(t.cal), p_p: Math.round(t.p), p_c: Math.round(t.c), p_f: Math.round(t.f), p_planned: items.filter((x) => x.planned).length, p_logged: items.length })
+      .then(({ error }) => { if (error) console.warn("Nutrition day not sent:", error.message); });
+  }
+
+  // Today: the plan's meals for today, each with one tap to log it.
+  function planMealsToday(host) {
+    const P = PLAN(); if (!P) return;
+    const t = today(), meals = P.plan.days[dowIdx(t)] || [];
+    const box = make("div", "plan-today");
+    box.append(make("p", "plan-title", "Today's meals from COACH"));
+    meals.forEach((m, i) => {
+      const id = `plan-${t}-${i}`, ate = foodDay(t).some((x) => x.id === id);
+      const row = make("div", `plan-meal${ate ? " ate" : ""}`);
+      const txt = make("div", "plan-text");
+      txt.append(make("b", "", `${m.meal}: ${m.name}`), make("small", "", `${mealWhat(m)} · ${n0(m.cal)} cal · ${n0(m.p)} g protein`));
+      const b = make("button", `btn small${ate ? " ghost" : ""}`, ate ? "✓ Ate it" : "Ate it"); b.type = "button";
+      b.setAttribute("aria-pressed", String(ate)); b.setAttribute("aria-label", `${ate ? "Undo" : "Log"} ${m.meal}: ${m.name}`);
+      b.addEventListener("click", () => {
+        const arr = (FOOD().days[t] ||= []);
+        if (ate) FOOD().days[t] = arr.filter((x) => x.id !== id);
+        else arr.push({ id, name: m.name, portion: "From your plan", cal: m.cal, p: m.p, c: m.c, f: m.f, meal: MEALS.includes(m.meal) ? m.meal : "Snack", planned: true, at: new Date().toISOString() });
+        save(); syncFoodHabits(!ate); syncNutritionDay(t); refresh();
+      });
+      row.append(txt, b); box.append(row);
+    });
+    if (!meals.length) box.append(make("p", "sub", "No planned meals today. Log what you eat with a photo."));
+    host.append(box);
+  }
+  function checkinPrompt(host) {
+    const M = FOOD().meals; if (!M?.has || !M.plan || M.checkedIn) return;
+    const row = make("div", "plan-checkin");
+    row.append(make("span", "", "📋 Your weekly nutrition check-in is ready"));
+    const b = make("button", "btn small gold", "Start"); b.type = "button"; b.addEventListener("click", openNutritionCheckin);
+    row.append(b); host.append(row);
+  }
+
+  function openNutritionCheckin() {
+    const wrap = make("div", "food-goalform"), unit = state.body?.unit || "lb";
+    const last = [...(state.body?.entries || [])].filter((e) => e.kg).sort((a, b) => (a.d < b.d ? -1 : 1)).pop();
+    const wl = make("label", "lbl", `Your weight this week (${unit}, optional)`); wl.htmlFor = "nc-weight";
+    const w = make("input", "field"); w.id = "nc-weight"; w.type = "number"; w.inputMode = "decimal"; w.step = "0.1";
+    if (last) w.value = (unit === "kg" ? last.kg : last.kg * 2.2046).toFixed(1);
+    const pick = (label, opts) => {
+      let val = null; const seg = make("div", "seg nc-seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", label);
+      const bs = opts.map(([v, l]) => { const b = make("button", "opt", l); b.type = "button"; b.addEventListener("click", () => { val = v; bs.forEach((x) => x.classList.toggle("on", x === b)); }); return b; });
+      seg.append(...bs); return [seg, () => val];
+    };
+    const [energy, getEnergy] = pick("Energy", [[1, "😴 1"], [2, "2"], [3, "3"], [4, "4"], [5, "⚡ 5"]]);
+    const [hunger, getHunger] = pick("Hunger", [[1, "🙂 1"], [2, "2"], [3, "3"], [4, "4"], [5, "😫 5"]]);
+    const [days, getDays] = pick("Days on plan", [0, 1, 2, 3, 4, 5, 6, 7].map((n) => [n, String(n)]));
+    const nl = make("label", "lbl", "Anything COACH should know? (optional)"); nl.htmlFor = "nc-note";
+    const note = make("textarea", "field"); note.id = "nc-note"; note.rows = 3; note.maxLength = 500; note.placeholder = "e.g. Weekends were hard, I want more breakfast ideas";
+    wrap.append(wl, w, make("p", "lbl", "Energy this week (1 = low, 5 = great)"), energy, make("p", "lbl", "Hunger this week (1 = fine, 5 = starving)"), hunger,
+      make("p", "lbl", "How many days did you follow your plan?"), days, nl, note);
+    openModal({ title: "📋 Weekly nutrition check-in", body: [wrap], actions: [
+      { label: "Send to COACH", cls: "btn gold", run: async () => {
+        const wt = Number(w.value) || null;
+        const { error } = await supabaseClient.rpc("submit_nutrition_checkin", { p_weight: wt, p_unit: wt ? unit : "", p_energy: getEnergy(), p_hunger: getHunger(), p_days: getDays(), p_note: note.value.trim() });
+        if (error) { showNotice("Couldn't send your check-in. Check your internet and try again."); return; }
+        if (wt && !(state.body.entries || []).some((e) => e.d === today() && e.kg)) {
+          const kg = unit === "kg" ? wt : wt / 2.2046, e = state.body.entries.find((x) => x.d === today());
+          if (e) e.kg = +kg.toFixed(2); else state.body.entries.push({ d: today(), kg: +kg.toFixed(2) });
+        }
+        FOOD().meals.checkedIn = true; save(); refresh(); showNotice("Check-in sent to COACH 💪");
+      } },
+      { label: "Later", cls: "btn ghost" }] });
+  }
+
+  function openMealPlan() {
+    const P = PLAN(); if (!P) return;
+    let day = dowIdx(today());
+    const wrap = make("div", "plan-week");
+    const tabs = make("div", "seg plan-tabs"); tabs.setAttribute("role", "group"); tabs.setAttribute("aria-label", "Day");
+    const list = make("div");
+    const tb = WEEKDAYS.map((w, i) => { const b = make("button", `opt${i === day ? " on" : ""}`, w); b.type = "button"; b.addEventListener("click", () => { day = i; tb.forEach((x) => x.classList.toggle("on", x === b)); draw(); }); return b; });
+    tabs.append(...tb);
+    function draw() {
+      list.replaceChildren();
+      const meals = P.plan.days[day] || [];
+      const tot = meals.reduce((a, m) => ({ cal: a.cal + m.cal, p: a.p + m.p }), { cal: 0, p: 0 });
+      list.append(make("p", "sub", `${n0(tot.cal)} cal · ${n0(tot.p)} g protein`));
+      for (const m of meals) { const d = make("div", "plan-meal"); const x = make("div", "plan-text"); x.append(make("b", "", `${m.meal}: ${m.name}`), make("small", "", `${mealWhat(m)} · ${n0(m.cal)} cal · P ${n0(m.p)} · C ${n0(m.c)} · F ${n0(m.f)}`)); d.append(x); list.append(d); }
+    }
+    draw();
+    wrap.append(make("p", "", `${P.name} · ${n0(FOOD().goal?.cal || 0)} cal · ${n0(FOOD().goal?.protein || 0)} g protein a day`));
+    if (P.note) wrap.append(make("p", "plan-note", `COACH: "${P.note}"`));
+    wrap.append(tabs, list);
+    openModal({ title: "📅 My meal plan", body: [wrap], actions: [{ label: "🛒 Grocery list", cls: "btn", run: openGroceryList }, { label: "Close", cls: "btn ghost" }] });
+  }
+
+  function openGroceryList() {
+    const P = PLAN(); if (!P) return;
+    const sum = {}, other = [];
+    for (const d of P.plan.days) for (const m of d) {
+      if (m.text || !m.items) { other.push(`${m.name}: ${mealWhat(m)}`); continue; }
+      for (const [k, q] of m.items) sum[k] = (sum[k] || 0) + q;
+    }
+    const bySec = {};
+    for (const [k, q] of Object.entries(sum).sort((x, y) => (MF()[x[0]]?.n || "").localeCompare(MF()[y[0]]?.n || ""))) { const f = MF()[k]; if (f) (bySec[f.sec] ||= []).push(itemText([k, Math.ceil(q * 4) / 4])); }
+    const wrap = make("div", "grocery");
+    wrap.append(make("p", "sub", "Everything for the week's plan. Tap an item to cross it off. Meat and fish are cooked weight, so buy about a third more raw."));
+    const done = (FOOD().groceryDone ||= {}), key = P.updated || "plan";
+    if (done.key !== key) { FOOD().groceryDone = { key, items: [] }; }
+    for (const sec of ["Meat & fish", "Dairy & eggs", "Produce", "Bakery", "Pantry"]) {
+      if (!bySec[sec]) continue;
+      wrap.append(make("h3", "", sec));
+      const ul = make("ul", "grocery-list");
+      for (const txt of bySec[sec]) {
+        const li = make("li", FOOD().groceryDone.items.includes(txt) ? "got" : "", txt); li.tabIndex = 0; li.setAttribute("role", "checkbox");
+        li.setAttribute("aria-checked", String(li.classList.contains("got")));
+        li.addEventListener("click", () => { const g = FOOD().groceryDone.items, on = !g.includes(txt); if (on) g.push(txt); else g.splice(g.indexOf(txt), 1); li.classList.toggle("got", on); li.setAttribute("aria-checked", String(on)); save(); });
+        ul.append(li);
+      }
+      wrap.append(ul);
+    }
+    if (other.length) { wrap.append(make("h3", "", "Also on your plan")); const ul = make("ul", "grocery-list"); for (const o of [...new Set(other)]) ul.append(make("li", "", o)); wrap.append(ul); }
+    openModal({ title: "🛒 Grocery list", body: [wrap], actions: [{ label: "Done", cls: "btn ghost" }] });
+  }
+
+  // ---- Coach: Train → Coach tools → Client nutrition
+  async function openCoachNutrition() {
+    const box = make("div", "cn-coach");
+    box.append(make("p", "sub", "Clients with Nutrition programming (or the full bundle). Send each one a weekly meal plan, and see how their week went."));
+    const list = make("ul", "ch-coach-list"); list.append(make("li", "sub", "Loading…")); box.append(list);
+    openModal({ title: "🥗 Client nutrition", body: box, actions: [{ label: "Done", cls: "btn ghost" }] });
+    const { data, error } = await supabaseClient.rpc("coach_meal_clients");
+    list.replaceChildren();
+    if (error) { list.append(make("li", "sub", "Nutrition programming isn't set up yet. Run supabase-nutrition-coach.sql in Supabase.")); return; }
+    if (!data.length) list.append(make("li", "sub", "No clients with Nutrition programming yet. When someone buys it, they show up here."));
+    for (const r of data) {
+      const li = make("li");
+      li.append(make("b", "", r.display_name));
+      li.append(make("span", "sub", r.plan_name ? `${r.plan_name} · ${n0(r.cal)} cal · ${n0(r.protein)} g protein` : "No plan yet"));
+      li.append(make("span", "sub", r.days_logged ? `Last 7 days: logged ${plural(r.days_logged, "day")} · about ${n0(r.avg_cal)} cal and ${n0(r.avg_protein)} g protein a day · ${plural(r.planned_meals, "planned meal")} eaten` : "Nothing logged in the last 7 days"));
+      if (r.last_week) li.append(make("span", "sub", `Check-in (week of ${r.last_week}): ${[r.last_weight ? `${r.last_weight} ${r.last_unit || ""}` : "", r.last_energy ? `energy ${r.last_energy}/5` : "", r.last_hunger ? `hunger ${r.last_hunger}/5` : "", r.last_days != null ? `on plan ${r.last_days}/7 days` : ""].filter(Boolean).join(" · ")}${r.last_note ? ` · "${r.last_note}"` : ""}`));
+      const b = make("button", "btn small gold", r.plan_name ? "Edit plan" : "Create plan"); b.type = "button";
+      b.addEventListener("click", () => void openCoachPlanEditor(r));
+      li.append(b); list.append(li);
+    }
+  }
+
+  async function openCoachPlanEditor(client) {
+    const [{ data: info }, { data: mine }] = await Promise.all([
+      supabaseClient.rpc("coach_client_plan", { p_user: client.user_id }),
+      supabaseClient.from("nn_meal_templates").select("*").order("name")]);
+    const cur = info?.plan;
+    const templates = [...(window.MEAL_TEMPLATES || []).map((t) => ({ key: `b:${t.id}`, name: t.name, mode: t.mode, cal: t.cal, protein: t.protein, plan: templateWeek(t) })),
+      ...(mine || []).map((t) => ({ key: `m:${t.id}`, name: `⭐ ${t.name}`, mode: t.mode, cal: t.cal, protein: t.protein, plan: t.plan }))];
+    let D = cur ? { name: cur.plan_name, mode: cur.mode, cal: cur.cal, protein: cur.protein, plan: cur.plan, note: cur.note || "" } : null, day = 0;
+    const wrap = make("div", "cn-editor");
+    const tl = make("label", "lbl", "Start from a template"); tl.htmlFor = "cn-template";
+    const sel = make("select", "field"); sel.id = "cn-template"; sel.append(new Option(cur ? "Keep the current plan" : "Pick a template…", ""));
+    for (const t of templates) sel.append(new Option(t.name, t.key));
+    const body = make("div");
+    wrap.append(tl, sel, body);
+    if (info?.checkins?.length) {
+      const c = info.checkins[0];
+      wrap.prepend(make("p", "plan-note", `Latest check-in (week of ${c.week}): ${[c.weight ? `${c.weight} ${c.unit || ""}` : "", c.energy ? `energy ${c.energy}/5` : "", c.hunger ? `hunger ${c.hunger}/5` : "", c.days_on_plan != null ? `on plan ${c.days_on_plan}/7` : ""].filter(Boolean).join(" · ")}${c.note ? ` · "${c.note}"` : ""}`));
+    }
+    sel.addEventListener("change", () => {
+      const t = templates.find((x) => x.key === sel.value); if (!t) return;
+      D = { name: t.name.replace(/^⭐ /, ""), mode: t.mode, cal: t.cal, protein: t.protein, plan: JSON.parse(JSON.stringify(t.plan)), note: D?.note || "" }; draw();
+    });
+    function field(label, value, type, onInput, attrs = {}) {
+      const l = make("label", "lbl", label); const i = make(type === "textarea" ? "textarea" : "input", "field");
+      if (type !== "textarea") i.type = type; Object.assign(i, attrs); i.value = value ?? ""; i.addEventListener("input", () => onInput(i.value)); l.append(i); return l;
+    }
+    function draw() {
+      body.replaceChildren();
+      if (!D) { body.append(make("p", "sub", "Pick a template above to start. You can change anything before you send it.")); return; }
+      body.append(field("Plan name", D.name, "text", (v) => (D.name = v), { maxLength: 60 }));
+      const seg = make("div", "seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Goal");
+      const mb = [["lose", "Lose weight"], ["maintain", "Maintain"], ["gain", "Build muscle"]].map(([k, l]) => { const b = make("button", `opt${D.mode === k ? " on" : ""}`, l); b.type = "button"; b.addEventListener("click", () => { D.mode = k; mb.forEach((x) => x.classList.toggle("on", x === b)); }); return b; });
+      seg.append(...mb); body.append(seg);
+      const row = make("div", "cn-targets");
+      row.append(field("Calories a day", D.cal, "number", (v) => (D.cal = Math.round(Number(v) || 0)), { min: 800, max: 6000 }), field("Protein (g) a day", D.protein, "number", (v) => (D.protein = Math.round(Number(v) || 0)), { min: 0, max: 400 }));
+      body.append(row);
+      body.append(field("Note for your client (optional)", D.note, "textarea", (v) => (D.note = v), { maxLength: 500, rows: 2 }));
+      const tabs = make("div", "seg plan-tabs"); tabs.setAttribute("role", "group"); tabs.setAttribute("aria-label", "Day");
+      const tb = WEEKDAYS.map((w, i) => { const b = make("button", `opt${i === day ? " on" : ""}`, w); b.type = "button"; b.addEventListener("click", () => { day = i; draw(); }); return b; });
+      tabs.append(...tb); body.append(tabs);
+      const meals = (D.plan.days[day] ||= []);
+      const dayTot = make("p", "food-total");
+      const upd = () => { const t = meals.reduce((a, m) => ({ cal: a.cal + (m.cal || 0), p: a.p + (m.p || 0) }), { cal: 0, p: 0 }); dayTot.textContent = `${WEEKDAYS[day]}: ${n0(t.cal)} cal · ${n0(t.p)} g protein (target ${n0(D.cal)} / ${n0(D.protein)} g)`; };
+      body.append(dayTot);
+      meals.forEach((m, i) => {
+        const card = make("div", "food-item");
+        const top = make("div", "food-item-top");
+        const ms = make("select", "field cn-meal"); for (const x of MEALS) ms.append(new Option(x, x)); ms.value = MEALS.includes(m.meal) ? m.meal : "Snack"; ms.addEventListener("change", () => (m.meal = ms.value)); ms.setAttribute("aria-label", "Meal");
+        const nm = make("input", "field"); nm.value = m.name; nm.maxLength = 60; nm.setAttribute("aria-label", "Meal name"); nm.addEventListener("input", () => (m.name = nm.value));
+        const x = make("button", "link-btn", "✕"); x.type = "button"; x.setAttribute("aria-label", "Remove meal"); x.addEventListener("click", () => { meals.splice(i, 1); draw(); });
+        top.append(ms, nm, x);
+        const what = make("textarea", "field cn-what"); what.rows = 2; what.value = mealWhat(m); what.maxLength = 300; what.setAttribute("aria-label", "What's in it");
+        what.addEventListener("input", () => { m.text = what.value; delete m.items; });
+        const nums = make("div", "food-nums");
+        for (const [k, l] of [["cal", "Calories"], ["p", "Protein g"], ["c", "Carbs g"], ["f", "Fat g"]]) {
+          const lab = make("label", "food-num"); const inp = make("input", "field"); inp.type = "number"; inp.min = "0"; inp.value = m[k] || 0;
+          inp.addEventListener("input", () => { m[k] = Math.max(0, Math.round(Number(inp.value) || 0)); upd(); }); lab.append(make("span", "", l), inp); nums.append(lab);
+        }
+        card.append(top, what, nums); body.append(card);
+      });
+      upd();
+      const add = make("button", "link-btn", "+ Add a meal"); add.type = "button"; add.addEventListener("click", () => { meals.push({ meal: "Snack", name: "New meal", text: "", cal: 0, p: 0, c: 0, f: 0 }); draw(); });
+      const copy = make("button", "link-btn", `Copy ${WEEKDAYS[day]} to every day`); copy.type = "button"; copy.style.marginLeft = "14px";
+      copy.addEventListener("click", () => { if (!confirm(`Replace every other day with ${WEEKDAYS[day]}'s meals?`)) return; D.plan.days = D.plan.days.map((_, i) => (i === day ? meals : JSON.parse(JSON.stringify(meals)))); draw(); });
+      body.append(add, copy);
+      const send = make("button", "btn gold block", `Send to ${client.display_name}`); send.type = "button"; send.style.marginTop = "14px";
+      send.addEventListener("click", async () => {
+        if (!D.name.trim()) { showNotice("Give the plan a name."); return; }
+        if (D.cal < 800 || D.cal > 6000) { showNotice("Calories should be between 800 and 6,000."); return; }
+        send.disabled = true;
+        const { error } = await supabaseClient.rpc("coach_set_client_plan", { p_user: client.user_id, p_plan_name: D.name.trim(), p_mode: D.mode, p_cal: D.cal, p_protein: D.protein, p_plan: D.plan, p_note: D.note });
+        send.disabled = false;
+        if (error) { showNotice(`Couldn't send: ${error.message}`); return; }
+        showNotice(`Plan sent to ${client.display_name} ✅`); void openCoachNutrition();
+      });
+      const tpl = make("button", "btn ghost block", "⭐ Save as my template"); tpl.type = "button"; tpl.style.marginTop = "10px";
+      tpl.addEventListener("click", async () => {
+        const name = prompt("Template name", D.name); if (!name?.trim()) return;
+        const { error } = await supabaseClient.from("nn_meal_templates").insert({ name: name.trim().slice(0, 60), mode: D.mode, cal: D.cal, protein: D.protein, plan: D.plan });
+        showNotice(error ? `Couldn't save the template: ${error.message}` : `Saved "${name.trim()}" to your templates ⭐`);
+      });
+      body.append(send, tpl);
+    }
+    draw();
+    openModal({ title: `🥗 ${client.display_name}'s meal plan`, body: [wrap], actions: [{ label: "Back", cls: "btn ghost", run: () => void openCoachNutrition() }] });
   }
 
   function renderBody() {
@@ -3852,6 +4132,7 @@
     void load();
   }
   $("coach-habits").addEventListener("click", () => void openCoachHabits());
+  $("coach-nutrition").addEventListener("click", () => void openCoachNutrition());
   $("ch-join").addEventListener("click", () => void joinChallenge());
   $("ch-share").addEventListener("click", (e) => void shareCard(e.currentTarget.dataset.kind || "day"));
   $("board-mode")?.addEventListener("click", (e) => { const o = e.target.closest(".opt"); if (!o || o.dataset.mode === boardMode) return; boardMode = o.dataset.mode; if (supabaseClient && currentUser) loadLeaderboard().catch((er) => console.warn("Leaderboard not loaded:", er?.message || er)); });

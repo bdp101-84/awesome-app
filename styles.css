@@ -816,3 +816,32 @@ html.nn-splash-on body > *:not(#nn-splash) { visibility: hidden; }
 .food-total { font-weight: 800; margin: 8px 0; }
 .food-goalform .seg { margin-bottom: 12px; flex-wrap: wrap; }
 .food-goalform .field { margin-bottom: 10px; }
+
+/* Nutrition programming */
+.plan-today { margin: 4px 0 8px; }
+.plan-title { margin: 0 0 6px; font-weight: 900; font-size: 15px; }
+.plan-meal { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid rgba(0,0,0,.07); }
+.plan-meal.ate .plan-text b { text-decoration: line-through; opacity: .6; }
+.plan-text { flex: 1; min-width: 0; }
+.plan-text b { display: block; font-size: 15px; }
+.plan-text small { display: block; color: #5b6476; line-height: 1.35; }
+.plan-checkin { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #fff; border-radius: 12px; padding: 10px 12px; margin: 4px 0 10px; font-weight: 800; }
+.plan-note { background: #eef5ff; border-radius: 12px; padding: 10px 12px; font-weight: 700; }
+.plan-tabs { flex-wrap: wrap; margin: 10px 0; }
+.plan-tabs .opt { padding: 8px 10px; }
+.nc-seg { flex-wrap: wrap; margin-bottom: 10px; }
+.grocery h3 { margin: 14px 0 6px; }
+.grocery-list { list-style: none; padding: 0; margin: 0; }
+.grocery-list li { padding: 10px 4px; border-bottom: 1px solid #edf0f5; font-weight: 700; cursor: pointer; }
+.grocery-list li::before { content: "◻︎ "; }
+.grocery-list li.got { text-decoration: line-through; opacity: .5; }
+.grocery-list li.got::before { content: "✅ "; }
+.cn-coach li .btn { margin-top: 8px; }
+.cn-coach li .sub { display: block; }
+.cn-targets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cn-editor .lbl .field { margin-top: 4px; }
+.cn-meal { flex: 0 0 110px; }
+.cn-what { margin-top: 8px; font-size: 14px; }
+.coach-btns { flex-wrap: wrap; }
+.grocery, .grocery-list li { text-align: left; }
+.cn-meal { flex: 0 0 136px; }
