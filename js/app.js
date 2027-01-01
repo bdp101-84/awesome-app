@@ -1663,7 +1663,8 @@
     let sub = await reg.pushManager.getSubscription();
     if (!sub && create) {
       const { data, error } = await supabaseClient.functions.invoke("push-reminders", { body: { action: "key" } });
-      if (error || !data?.publicKey) throw error || new Error("No push key");
+      if (error) { let why = error.message; try { const r = error.context; why = `${r.status}: ${(await r.json()).error || why}`; } catch { /* keep the general message */ } throw new Error(why); }
+      if (!data?.publicKey) throw new Error("No push key");
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64u(data.publicKey) });
     }
     return sub;
