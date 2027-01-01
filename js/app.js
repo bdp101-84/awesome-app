@@ -4114,6 +4114,7 @@
       gateMsg(/confirm/i.test(m) ? "Confirm your email first: tap the link we sent you, then sign in."
         : /invalid login/i.test(m) ? "That email and password don't match. Try again, or tap Forgot your password?"
         : /already registered/i.test(m) ? "That email already has an account. Sign in instead."
+        : /rate limit/i.test(m) ? "Lots of people are signing up right now. Please try again in a few minutes, or email hello@nonnegotiablesapp.com."
         : `Something went wrong: ${m || "please try again"}`);
       if (/already registered/i.test(m)) { ACCESS.mode = "in"; renderGate(); }
     } finally { btn.disabled = false; }
