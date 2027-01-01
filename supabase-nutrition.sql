@@ -8,12 +8,12 @@
 -- The product list gets "nutrition".
 alter table public.nn_entitlements drop constraint if exists nn_entitlements_product_check;
 alter table public.nn_entitlements add constraint nn_entitlements_product_check
-  check (product in ('member', 'coach-weekly', 'consult-monthly', 'programs', 'meals', 'bundle', 'nutrition'));
+  check (product in ('member', 'coach-weekly', 'consult-monthly', 'programs', 'meals', 'bundle', 'nutrition')) not valid;
 
 -- Promo codes can be for nutrition and meal plans too.
 alter table public.nn_promo_codes drop constraint if exists nn_promo_codes_product_check;
 alter table public.nn_promo_codes add constraint nn_promo_codes_product_check
-  check (product in ('member', 'programs', 'bundle', 'nutrition', 'meals'));
+  check (product in ('member', 'coach-weekly', 'consult-monthly', 'programs', 'bundle', 'nutrition', 'meals')) not valid;
 
 -- Does someone have the nutrition tracker?
 create or replace function public.nn_has_nutrition(p_uid uuid)
@@ -62,4 +62,4 @@ grant execute on function public.consume_food_photo_quota(uuid, integer) to serv
 -- "Tell me when it's ready" from the phone apps can include the Nutrition tracker.
 alter table public.nn_interest drop constraint if exists nn_interest_addon_check;
 alter table public.nn_interest add constraint nn_interest_addon_check
-  check (addon in ('coach-weekly', 'consult-monthly', 'programs', 'meals', 'bundle', 'nutrition'));
+  check (addon in ('coach-weekly', 'consult-monthly', 'programs', 'meals', 'bundle', 'nutrition')) not valid;
