@@ -1,5 +1,8 @@
 {
   "appId": "com.nonnegotiables.app",
   "appName": "Non Negotiables",
-  "webDir": "www"
+  "webDir": "www",
+  "android": {
+    "includePlugins": ["@capacitor/local-notifications"]
+  }
 }
