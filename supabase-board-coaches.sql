@@ -1,6 +1,20 @@
--- Show coaches on the leaderboards.
+-- Show coaches on the leaderboards, with their full name (members still show first names only).
 -- Coaches get the membership for free (no payment row), so the Ranks and Step boards left them out.
 -- Run once in Supabase → SQL Editor. Safe to run again.
+
+-- First name only (coaches show their full name): the first word of the name they chose (Ranks tab) or signed up with. Never an email.
+create or replace function public.nn_board_name(p_uid uuid)
+returns text language sql stable security definer set search_path = public
+as $$
+  select coalesce(
+    nullif(case when nn_is_coach(p_uid) then left(btrim(regexp_replace(n, '\s+', ' ', 'g')), 30)  -- coaches: full name
+                else left(split_part(btrim(regexp_replace(n, '\s+', ' ', 'g')), ' ', 1), 20) end, ''),
+    'Viking ' || upper(left(p_uid::text, 3)))
+  from (select case when raw like '%@%' then null else raw end as n
+        from (select coalesce((select nullif(btrim(display_name), '') from streak_leaderboard where user_id = p_uid),
+                              (select nullif(btrim(raw_user_meta_data ->> 'display_name'), '') from auth.users where id = p_uid)) as raw) r) q
+$$;
+revoke all on function public.nn_board_name(uuid) from public, anon, authenticated;
 
 create or replace function public.get_alltime_board()
 returns table (user_id uuid, display_name text, points int, streak_days int, best int, month_points int)

@@ -65,12 +65,13 @@ begin
 end $$;
 revoke all on function public.nn_stats_all(uuid) from public, anon, authenticated;
 
--- First name only: the first word of the name they chose (Ranks tab) or signed up with. Never an email.
+-- First name only (coaches show their full name): the first word of the name they chose (Ranks tab) or signed up with. Never an email.
 create or replace function public.nn_board_name(p_uid uuid)
 returns text language sql stable security definer set search_path = public
 as $$
   select coalesce(
-    nullif(left(split_part(btrim(regexp_replace(n, '\s+', ' ', 'g')), ' ', 1), 20), ''),
+    nullif(case when nn_is_coach(p_uid) then left(btrim(regexp_replace(n, '\s+', ' ', 'g')), 30)  -- coaches: full name
+                else left(split_part(btrim(regexp_replace(n, '\s+', ' ', 'g')), ' ', 1), 20) end, ''),
     'Viking ' || upper(left(p_uid::text, 3)))
   from (select case when raw like '%@%' then null else raw end as n
         from (select coalesce((select nullif(btrim(display_name), '') from streak_leaderboard where user_id = p_uid),
