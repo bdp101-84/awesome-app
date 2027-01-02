@@ -35,6 +35,8 @@ as $$
   with members as (
     select distinct e.user_id from nn_entitlements e
     where e.product = 'member' and (e.active_until is null or e.active_until > now())
+    union
+    select c.user_id from nn_coaches c  -- coaches are members without paying, so they show up too
   )
   select m.user_id, nn_board_name(m.user_id),
          coalesce((select s.steps from nn_steps s where s.user_id = m.user_id and s.day = p_day), 0),
